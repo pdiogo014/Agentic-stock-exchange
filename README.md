@@ -17,7 +17,7 @@ Work goes in phases. Each one ends with something that runs and a test that says
 | Phase | What | State |
 | --- | --- | --- |
 | 0 | Repository, environment, README, metrics written down | done (reading the ABIDES and Lopez-Lira papers is still open) |
-| 1 | Matching engine: order book, accounts, tests | next |
+| 1 | Matching engine: order book, accounts, tests | next, built together |
 | 2 | Market and noise agents | not started |
 | 3 | Rule based agents (momentum, mean reversion, market maker) | not started |
 | 4 | Reinforcement learning agent (PPO) | not started |
@@ -70,6 +70,12 @@ python3 -m http.server 8000
 Add `?paused` to the address to start the replay paused.
 
 The example data can be regenerated with `python3 tools/make_static_fixtures.py` followed by `python3 tools/make_replay.py`.
+
+## Open points
+
+Things to keep in mind, not decided yet.
+
+- **Self trades.** When the matching engine is built (phase 1), decide whether an agent can trade against its own resting order. Allowed, it nets to zero on the account but adds fake volume and can move the last price. Left open for now: the agents are not trained yet and well made agents should not do it. Revisit before the PPO and LLM phases, since a learning agent may find it and exploit it. The fix would be to cancel the agent's own resting order when a new order is about to match it, plus a per agent counter that tests can require to be zero.
 
 ## Log
 
