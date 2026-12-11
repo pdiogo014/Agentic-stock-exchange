@@ -6,21 +6,31 @@ The site in `site/` is the way to watch it: two markets (a simulated asset, SIM,
 
 ## Question
 
-Which kinds of agent make money in a simulated market, and does the answer hold up once risk and chance are accounted for? The metrics are fixed before looking at results (see the plan).
+Which kinds of agent make money in a simulated market, and does the answer hold up once risk and chance are accounted for?
 
-## Status
+The metrics are fixed before looking at any result, so the conclusion cannot be picked afterwards: profit (absolute and in percent of starting capital), volatility, Sharpe ratio, Sortino ratio and maximum drawdown, plus win rate and trade counts. Formulas are in the project plan.
+
+## Plan
+
+Work goes in phases. Each one ends with something that runs and a test that says it is done.
 
 | Phase | What | State |
 | --- | --- | --- |
-| 0 | Repository, environment, README | in progress |
-| 1 | Matching engine (order book, accounts, tests) | not started |
+| 0 | Repository, environment, README, metrics written down | done (reading the ABIDES and Lopez-Lira papers is still open) |
+| 1 | Matching engine: order book, accounts, tests | next |
 | 2 | Market and noise agents | not started |
-| 3 | Rule based agents | not started |
-| 4 | Reinforcement learning agent | not started |
-| 5 | Systematic evaluation | not started |
+| 3 | Rule based agents (momentum, mean reversion, market maker) | not started |
+| 4 | Reinforcement learning agent (PPO) | not started |
+| 5 | Systematic evaluation, then real BTCUSDT data | not started |
 | 6 | LLM agents | not started |
 
-The site already works on example data (a recorded 10 minute replay). Nothing in it comes from a real engine yet.
+One asset until phase 5. The site grows a little with each phase.
+
+## Done so far
+
+- Project layout and Python environment (uv, Python 3.11 or newer), with tests running.
+- The site in `site/static/`: two markets (simulated SIM and real BTCUSDT), candlestick charts with agent trade arrows, order book, leaderboard, per agent statistics and risk, recent trades, and a replay mode at 5 frames per second.
+- Example data for the site: a recorded 10 minute replay made by a script. It is fake data in the shape the real engine will have to produce. Nothing in it comes from a real engine yet.
 
 ## Layout
 
@@ -65,4 +75,4 @@ The example data can be regenerated with `python3 tools/make_static_fixtures.py`
 
 Updated as the project moves.
 
-- Repository created with the site and the project layout.
+- 2026-12-11: repository created with the site and the project layout. Phase 0 closed.
