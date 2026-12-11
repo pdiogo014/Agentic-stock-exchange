@@ -1,0 +1,20 @@
+{
+  "title": "Agent simulation on 2 assets",
+  "subtitle": "Rule agents and AI agents compete on one simulated market and one real crypto market.",
+  "markets_intro": "We test two markets side by side. One is simulated on our own exchange, the other follows a real crypto price. The same agents trade both, and on the real one they paper trade, so no real money is involved.",
+  "markets": [
+    {
+      "asset": "SIM",
+      "kind": "Simulated",
+      "name": "Simulated stock",
+      "description": "A made-up stock that trades on our own simulated exchange, with its own order book and its own price."
+    },
+    {
+      "asset": "BTCUSDT",
+      "kind": "Real feed",
+      "name": "Bitcoin against Tether",
+      "description": "Bitcoin priced in Tether, a coin pegged to the US dollar. Prices come from a live crypto market feed, and the agents paper trade on them."
+    }
+  ],
+  "agents_intro": "Each agent starts with {capital} and trades both markets on its own. The leaderboard ranks them by profit, counting open positions at the current price. Only trades with one of our agents are recorded. Other participants move the price and the volume but never appear here."
+}

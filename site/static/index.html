@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent exchange monitor</title>
+  <meta name="claude:search" content="A prototype monitor for a simulated stock exchange where trading agents compete. It shows two assets, each with a price chart that can go full screen and an order book, a leaderboard of agents ranked by profit, a detail panel for the selected agent with its strategy and past trades, and a list of recent trades. Dark trading terminal look. Also called an exchange dashboard or order book viewer.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Hanken+Grotesk:wght@400;500;600;700&family=Sometype+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div class="titles">
+        <h1 id="title">Agent simulation on 2 assets</h1>
+        <p class="subtitle" id="subtitle">Rule agents and AI agents compete on one simulated market and one real crypto market.</p>
+      </div>
+      <div class="chips">
+        <span class="chip" id="chip-time">sim time --</span>
+        <span class="chip" id="chip-real">real time --</span>
+        <span class="chip chip-source" id="chip-source" data-state="static">static frame</span>
+      </div>
+    </header>
+
+    <div class="replay" id="replay" hidden></div>
+
+    <p class="error" id="error" hidden></p>
+
+    <main>
+      <section class="layout">
+        <h2 class="section-title">Live markets</h2>
+        <div class="intro" id="intro-markets" hidden></div>
+        <section class="markets" id="markets" aria-label="Markets"></section>
+
+        <h2 class="section-title">Agents and results</h2>
+        <div class="intro" id="intro-agents" hidden></div>
+        <aside class="side" aria-label="Agents">
+          <div class="filters" id="filters" role="group" aria-label="What the section below shows">
+            <div class="filter"><span class="filter-label">Market</span><div class="seg" id="market-seg" role="group" aria-label="Market"></div></div>
+            <div class="filter"><span class="filter-label">Period</span><div class="seg" id="window-seg" role="group" aria-label="Period"></div></div>
+            <span class="filter-note">Everything below follows these two choices.</span>
+          </div>
+          <div class="card">
+            <h2>Leaderboard</h2>
+            <div class="scroll">
+              <table id="agents-table" class="board"></table>
+            </div>
+            <div class="curve-head">
+              <h3 id="curve-title">Profit over time</h3>
+            </div>
+            <div class="curve" id="curve"></div>
+            <div class="legend curve-legend" id="curve-legend"></div>
+          </div>
+          <div class="card detail" id="agent-detail" aria-live="polite"></div>
+        </aside>
+      </section>
+
+      <section class="card" aria-labelledby="trades-title">
+        <h2 id="trades-title">Recent trades</h2>
+        <div class="trades-grid" id="trades"></div>
+      </section>
+    </main>
+  </div>
+
+
+  <script src="vendor/lightweight-charts.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,238 @@
+{
+  "t": 2614203400,
+  "real_t": 1796910603400,
+  "assets": {
+    "SIM": {
+      "last": 100.1,
+      "best_bid": 100.0,
+      "best_ask": 100.1,
+      "volume_total": 18450,
+      "volume_window": 1240,
+      "book": {
+        "bids": [
+          [
+            100.0,
+            120
+          ],
+          [
+            99.95,
+            85
+          ],
+          [
+            99.9,
+            140
+          ],
+          [
+            99.85,
+            60
+          ],
+          [
+            99.8,
+            200
+          ]
+        ],
+        "asks": [
+          [
+            100.1,
+            95
+          ],
+          [
+            100.15,
+            70
+          ],
+          [
+            100.2,
+            130
+          ],
+          [
+            100.25,
+            90
+          ],
+          [
+            100.3,
+            160
+          ]
+        ]
+      }
+    },
+    "BTCUSDT": {
+      "last": 97250.5,
+      "best_bid": 97250.4,
+      "best_ask": 97250.5,
+      "volume_total": 42.35,
+      "volume_window": 3.1,
+      "book": {
+        "bids": [
+          [
+            97250.4,
+            1.2
+          ],
+          [
+            97250.3,
+            0.8
+          ],
+          [
+            97250.2,
+            2.1
+          ],
+          [
+            97250.1,
+            0.55
+          ],
+          [
+            97250.0,
+            3.4
+          ]
+        ],
+        "asks": [
+          [
+            97250.5,
+            0.95
+          ],
+          [
+            97250.6,
+            1.4
+          ],
+          [
+            97250.7,
+            0.6
+          ],
+          [
+            97250.8,
+            2.25
+          ],
+          [
+            97250.9,
+            1.1
+          ]
+        ]
+      }
+    }
+  },
+  "agents": {
+    "momentum": {
+      "initial_capital": 10000.0,
+      "cash": 6032.02,
+      "equity": 10034.02,
+      "profit": 34.02,
+      "trades": 7,
+      "positions": {
+        "SIM": {
+          "side": "long",
+          "qty": 40,
+          "entry": 99.6,
+          "unrealized_pnl": 18.0,
+          "realized_pnl": 16.0
+        },
+        "BTCUSDT": {
+          "side": "flat",
+          "qty": 0,
+          "entry": null,
+          "unrealized_pnl": 0.0,
+          "realized_pnl": 0.02
+        }
+      }
+    },
+    "mean_reversion": {
+      "initial_capital": 10000.0,
+      "cash": 8153.53,
+      "equity": 10014.55,
+      "profit": 14.55,
+      "trades": 6,
+      "positions": {
+        "SIM": {
+          "side": "short",
+          "qty": 30,
+          "entry": 100.4,
+          "unrealized_pnl": 10.5,
+          "realized_pnl": 0.0
+        },
+        "BTCUSDT": {
+          "side": "long",
+          "qty": 0.05,
+          "entry": 97180.0,
+          "unrealized_pnl": 3.52,
+          "realized_pnl": 0.53
+        }
+      }
+    },
+    "market_maker": {
+      "initial_capital": 10000.0,
+      "cash": 10749.96,
+      "equity": 10005.55,
+      "profit": 5.55,
+      "trades": 41,
+      "positions": {
+        "SIM": {
+          "side": "long",
+          "qty": 12,
+          "entry": 100.02,
+          "unrealized_pnl": 0.36,
+          "realized_pnl": 5.25
+        },
+        "BTCUSDT": {
+          "side": "short",
+          "qty": 0.02,
+          "entry": 97252.0,
+          "unrealized_pnl": 0.03,
+          "realized_pnl": -0.09
+        }
+      }
+    },
+    "noise_1": {
+      "initial_capital": 10000.0,
+      "cash": 9997.8,
+      "equity": 9997.8,
+      "profit": -2.2,
+      "trades": 19,
+      "positions": {
+        "SIM": {
+          "side": "flat",
+          "qty": 0,
+          "entry": null,
+          "unrealized_pnl": 0.0,
+          "realized_pnl": -2.5
+        },
+        "BTCUSDT": {
+          "side": "flat",
+          "qty": 0,
+          "entry": null,
+          "unrealized_pnl": 0.0,
+          "realized_pnl": 0.3
+        }
+      }
+    }
+  },
+  "trades": [
+    {
+      "t": 2614203250,
+      "asset": "SIM",
+      "price": 100.1,
+      "qty": 15,
+      "side": "buy",
+      "buyer": "momentum",
+      "seller": null,
+      "status": "open"
+    },
+    {
+      "t": 2614203310,
+      "asset": "BTCUSDT",
+      "price": 97250.4,
+      "qty": 0.01,
+      "side": "sell",
+      "buyer": null,
+      "seller": "noise_1",
+      "status": "closed"
+    },
+    {
+      "t": 2614203380,
+      "asset": "SIM",
+      "price": 100.0,
+      "qty": 8,
+      "side": "sell",
+      "buyer": null,
+      "seller": "mean_reversion",
+      "status": "open"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+[project]
+name = "bolsa-agentes"
+version = "0.1.0"
+description = "A simulated exchange where AI agents compete, with a live-style site to watch them."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "scipy>=1.12",
+    "matplotlib>=3.8",
+    "gymnasium>=1.0",
+]
+
+[project.optional-dependencies]
+# installed when each phase needs them: uv sync --extra rl, uv sync --extra llm
+rl = ["stable-baselines3>=2.3", "torch>=2.2"]
+llm = ["anthropic>=0.40"]
+
+[dependency-groups]
+dev = ["pytest>=8", "hypothesis>=6", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100

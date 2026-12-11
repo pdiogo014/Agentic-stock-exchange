@@ -1,0 +1,764 @@
+{
+ "momentum": {
+  "label": "Momentum follower",
+  "kind": "rules",
+  "description": "Buys when the price has been rising and sells short when it has been falling, betting that the move continues.",
+  "looks_for": "A price change over the last seconds that is large compared with recent volatility. It exits when the move fades, when a stop loss is hit, or after a time limit.",
+  "closed_trades": [
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 40,
+    "entry_t": 383089871,
+    "entry_price": 74.3,
+    "exit_t": 383106871,
+    "exit_price": 74.4,
+    "pnl": 4.0
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 40,
+    "entry_t": 624624560,
+    "entry_price": 80.5,
+    "exit_t": 624659560,
+    "exit_price": 80.6,
+    "pnl": 4.0
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 40,
+    "entry_t": 1441015261,
+    "entry_price": 101.5,
+    "exit_t": 1441043261,
+    "exit_price": 101.7,
+    "pnl": 8.0
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "long",
+    "qty": 0.05,
+    "entry_t": 2383676315,
+    "entry_price": 97410.8,
+    "exit_t": 2383711315,
+    "exit_price": 97410.7,
+    "pnl": -0.01
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "short",
+    "qty": 0.05,
+    "entry_t": 2395680982,
+    "entry_price": 97283.2,
+    "exit_t": 2395720982,
+    "exit_price": 97282.0,
+    "pnl": 0.06
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "short",
+    "qty": 0.05,
+    "entry_t": 2404937512,
+    "entry_price": 97279.3,
+    "exit_t": 2404957512,
+    "exit_price": 97276.1,
+    "pnl": 0.16
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "short",
+    "qty": 0.1,
+    "entry_t": 2473743181,
+    "entry_price": 97333.3,
+    "exit_t": 2473771181,
+    "exit_price": 97335.2,
+    "pnl": -0.19
+   }
+  ]
+ },
+ "mean_reversion": {
+  "label": "Mean reversion",
+  "kind": "rules",
+  "description": "Buys after a sharp drop and sells short after a sharp rise, betting that the price returns to its recent average.",
+  "looks_for": "A price far from its moving average, about one and a half standard deviations. It exits when the price comes back near the average or when a stop loss is hit.",
+  "closed_trades": [
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 20,
+    "entry_t": 722685248,
+    "entry_price": 82.65,
+    "exit_t": 722715248,
+    "exit_price": 82.55,
+    "pnl": 2.0
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 20,
+    "entry_t": 903862967,
+    "entry_price": 87.7,
+    "exit_t": 903882967,
+    "exit_price": 87.8,
+    "pnl": -2.0
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 20,
+    "entry_t": 1293501271,
+    "entry_price": 99.0,
+    "exit_t": 1293522271,
+    "exit_price": 99.0,
+    "pnl": -0.0
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 30,
+    "entry_t": 1538259394,
+    "entry_price": 95.6,
+    "exit_t": 1538295394,
+    "exit_price": 95.6,
+    "pnl": -0.0
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "long",
+    "qty": 0.1,
+    "entry_t": 2278670168,
+    "entry_price": 97345.2,
+    "exit_t": 2278697168,
+    "exit_price": 97349.7,
+    "pnl": 0.45
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "short",
+    "qty": 0.1,
+    "entry_t": 2558637714,
+    "entry_price": 97310.0,
+    "exit_t": 2558663714,
+    "exit_price": 97309.2,
+    "pnl": 0.08
+   }
+  ]
+ },
+ "market_maker": {
+  "label": "Market maker",
+  "kind": "rules",
+  "description": "Keeps buy and sell orders on both sides of the book and earns the spread, trying to stay close to zero inventory.",
+  "looks_for": "Fills on both sides. It moves its quotes against its inventory and widens them when volatility rises.",
+  "closed_trades": [
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 5,
+    "entry_t": 11801840,
+    "entry_price": 80.5,
+    "exit_t": 11811840,
+    "exit_price": 80.55,
+    "pnl": 0.25
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 8,
+    "entry_t": 68760804,
+    "entry_price": 81.4,
+    "exit_t": 68770804,
+    "exit_price": 81.5,
+    "pnl": -0.8
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 8,
+    "entry_t": 132808896,
+    "entry_price": 81.55,
+    "exit_t": 132813896,
+    "exit_price": 81.55,
+    "pnl": 0.0
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 3,
+    "entry_t": 186512533,
+    "entry_price": 82.6,
+    "exit_t": 186520533,
+    "exit_price": 82.7,
+    "pnl": 0.3
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 8,
+    "entry_t": 594175551,
+    "entry_price": 82.1,
+    "exit_t": 594183551,
+    "exit_price": 82.05,
+    "pnl": -0.4
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 3,
+    "entry_t": 675777419,
+    "entry_price": 79.9,
+    "exit_t": 675784419,
+    "exit_price": 79.85,
+    "pnl": 0.15
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 3,
+    "entry_t": 728265386,
+    "entry_price": 82.0,
+    "exit_t": 728275386,
+    "exit_price": 82.2,
+    "pnl": 0.6
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 5,
+    "entry_t": 749286473,
+    "entry_price": 81.75,
+    "exit_t": 749301473,
+    "exit_price": 81.8,
+    "pnl": 0.25
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 8,
+    "entry_t": 795242167,
+    "entry_price": 84.15,
+    "exit_t": 795248167,
+    "exit_price": 84.05,
+    "pnl": 0.8
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 5,
+    "entry_t": 809345471,
+    "entry_price": 84.85,
+    "exit_t": 809359471,
+    "exit_price": 84.85,
+    "pnl": 0.0
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 8,
+    "entry_t": 906905438,
+    "entry_price": 88.65,
+    "exit_t": 906917438,
+    "exit_price": 88.6,
+    "pnl": 0.4
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 12,
+    "entry_t": 926934855,
+    "entry_price": 88.0,
+    "exit_t": 926942855,
+    "exit_price": 88.1,
+    "pnl": 1.2
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 3,
+    "entry_t": 944761631,
+    "entry_price": 87.35,
+    "exit_t": 944766631,
+    "exit_price": 87.35,
+    "pnl": 0.0
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 3,
+    "entry_t": 962518988,
+    "entry_price": 87.85,
+    "exit_t": 962522988,
+    "exit_price": 87.8,
+    "pnl": -0.15
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 5,
+    "entry_t": 989390931,
+    "entry_price": 87.7,
+    "exit_t": 989395931,
+    "exit_price": 87.65,
+    "pnl": 0.25
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 3,
+    "entry_t": 1056092471,
+    "entry_price": 92.6,
+    "exit_t": 1056101471,
+    "exit_price": 92.65,
+    "pnl": -0.15
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 8,
+    "entry_t": 1359833568,
+    "entry_price": 101.25,
+    "exit_t": 1359845568,
+    "exit_price": 101.35,
+    "pnl": 0.8
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 3,
+    "entry_t": 1396623028,
+    "entry_price": 102.95,
+    "exit_t": 1396634028,
+    "exit_price": 102.85,
+    "pnl": 0.3
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 3,
+    "entry_t": 1706454397,
+    "entry_price": 97.2,
+    "exit_t": 1706464397,
+    "exit_price": 97.15,
+    "pnl": -0.15
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 5,
+    "entry_t": 1809938640,
+    "entry_price": 99.85,
+    "exit_t": 1809942640,
+    "exit_price": 99.9,
+    "pnl": 0.25
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 8,
+    "entry_t": 1827431618,
+    "entry_price": 100.5,
+    "exit_t": 1827445618,
+    "exit_price": 100.5,
+    "pnl": -0.0
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "short",
+    "qty": 0.02,
+    "entry_t": 1836906437,
+    "entry_price": 96887.6,
+    "exit_t": 1836914437,
+    "exit_price": 96887.5,
+    "pnl": 0.0
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 12,
+    "entry_t": 1859155016,
+    "entry_price": 100.2,
+    "exit_t": 1859170016,
+    "exit_price": 100.15,
+    "pnl": 0.6
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "long",
+    "qty": 0.02,
+    "entry_t": 1868578216,
+    "entry_price": 96696.5,
+    "exit_t": 1868591216,
+    "exit_price": 96692.0,
+    "pnl": -0.09
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 3,
+    "entry_t": 1900483961,
+    "entry_price": 103.2,
+    "exit_t": 1900498961,
+    "exit_price": 103.1,
+    "pnl": 0.3
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 5,
+    "entry_t": 1904051776,
+    "entry_price": 102.25,
+    "exit_t": 1904060776,
+    "exit_price": 102.3,
+    "pnl": 0.25
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 5,
+    "entry_t": 1937112015,
+    "entry_price": 100.95,
+    "exit_t": 1937123015,
+    "exit_price": 101.0,
+    "pnl": -0.25
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "long",
+    "qty": 0.02,
+    "entry_t": 2026577728,
+    "entry_price": 97211.4,
+    "exit_t": 2026589728,
+    "exit_price": 97212.0,
+    "pnl": 0.01
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "short",
+    "qty": 0.01,
+    "entry_t": 2118784560,
+    "entry_price": 97671.2,
+    "exit_t": 2118788560,
+    "exit_price": 97671.3,
+    "pnl": -0.0
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "long",
+    "qty": 0.01,
+    "entry_t": 2140928294,
+    "entry_price": 97501.4,
+    "exit_t": 2140935294,
+    "exit_price": 97504.9,
+    "pnl": 0.04
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "short",
+    "qty": 0.01,
+    "entry_t": 2222056973,
+    "entry_price": 97417.0,
+    "exit_t": 2222066973,
+    "exit_price": 97417.4,
+    "pnl": -0.0
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "short",
+    "qty": 0.02,
+    "entry_t": 2301566755,
+    "entry_price": 97203.9,
+    "exit_t": 2301575755,
+    "exit_price": 97203.3,
+    "pnl": 0.01
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "long",
+    "qty": 0.01,
+    "entry_t": 2310926482,
+    "entry_price": 97365.8,
+    "exit_t": 2310935482,
+    "exit_price": 97367.9,
+    "pnl": 0.02
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "short",
+    "qty": 0.01,
+    "entry_t": 2325417121,
+    "entry_price": 97354.5,
+    "exit_t": 2325430121,
+    "exit_price": 97355.4,
+    "pnl": -0.01
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "short",
+    "qty": 0.01,
+    "entry_t": 2375803155,
+    "entry_price": 97503.0,
+    "exit_t": 2375816155,
+    "exit_price": 97504.2,
+    "pnl": -0.01
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 3,
+    "entry_t": 2378130122,
+    "entry_price": 99.7,
+    "exit_t": 2378141122,
+    "exit_price": 99.7,
+    "pnl": -0.0
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "long",
+    "qty": 0.02,
+    "entry_t": 2395007855,
+    "entry_price": 97281.3,
+    "exit_t": 2395017855,
+    "exit_price": 97274.6,
+    "pnl": -0.13
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 3,
+    "entry_t": 2401335494,
+    "entry_price": 99.35,
+    "exit_t": 2401350494,
+    "exit_price": 99.3,
+    "pnl": 0.15
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "long",
+    "qty": 0.02,
+    "entry_t": 2463422385,
+    "entry_price": 97271.6,
+    "exit_t": 2463428385,
+    "exit_price": 97275.2,
+    "pnl": 0.07
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 12,
+    "entry_t": 2506178957,
+    "entry_price": 102.3,
+    "exit_t": 2506188957,
+    "exit_price": 102.3,
+    "pnl": 0.0
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 3,
+    "entry_t": 2546970150,
+    "entry_price": 100.8,
+    "exit_t": 2546975150,
+    "exit_price": 100.9,
+    "pnl": 0.3
+   }
+  ]
+ },
+ "noise_1": {
+  "label": "Random trader",
+  "kind": "noise",
+  "description": "Trades at random. It is the baseline: an agent that cannot beat it has no edge.",
+  "looks_for": "Nothing. Entries and exits are random.",
+  "closed_trades": [
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 20,
+    "entry_t": 257765200,
+    "entry_price": 81.8,
+    "exit_t": 257794200,
+    "exit_price": 81.75,
+    "pnl": 1.0
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 10,
+    "entry_t": 336006358,
+    "entry_price": 81.2,
+    "exit_t": 336057358,
+    "exit_price": 81.1,
+    "pnl": -1.0
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 10,
+    "entry_t": 400646154,
+    "entry_price": 74.0,
+    "exit_t": 400681154,
+    "exit_price": 74.05,
+    "pnl": 0.5
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 10,
+    "entry_t": 429828846,
+    "entry_price": 76.4,
+    "exit_t": 429869846,
+    "exit_price": 76.4,
+    "pnl": 0.0
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 10,
+    "entry_t": 548482304,
+    "entry_price": 79.7,
+    "exit_t": 548515304,
+    "exit_price": 79.6,
+    "pnl": -1.0
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 10,
+    "entry_t": 1102612924,
+    "entry_price": 94.15,
+    "exit_t": 1102638924,
+    "exit_price": 94.25,
+    "pnl": 1.0
+   },
+   {
+    "asset": "SIM",
+    "side": "long",
+    "qty": 5,
+    "entry_t": 1259949971,
+    "entry_price": 95.7,
+    "exit_t": 1259962971,
+    "exit_price": 95.75,
+    "pnl": 0.25
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 20,
+    "entry_t": 1700101782,
+    "entry_price": 97.15,
+    "exit_t": 1700141782,
+    "exit_price": 97.4,
+    "pnl": -5.0
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 5,
+    "entry_t": 1735772146,
+    "entry_price": 93.7,
+    "exit_t": 1735828146,
+    "exit_price": 93.75,
+    "pnl": -0.25
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "long",
+    "qty": 0.05,
+    "entry_t": 1850116998,
+    "entry_price": 96716.1,
+    "exit_t": 1850162998,
+    "exit_price": 96716.1,
+    "pnl": 0.0
+   },
+   {
+    "asset": "SIM",
+    "side": "short",
+    "qty": 20,
+    "entry_t": 1871914109,
+    "entry_price": 102.8,
+    "exit_t": 1871955109,
+    "exit_price": 102.7,
+    "pnl": 2.0
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "long",
+    "qty": 0.02,
+    "entry_t": 2034427961,
+    "entry_price": 97240.8,
+    "exit_t": 2034476961,
+    "exit_price": 97237.6,
+    "pnl": -0.06
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "short",
+    "qty": 0.05,
+    "entry_t": 2114600911,
+    "entry_price": 97743.8,
+    "exit_t": 2114655911,
+    "exit_price": 97739.7,
+    "pnl": 0.21
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "long",
+    "qty": 0.02,
+    "entry_t": 2191324131,
+    "entry_price": 97488.0,
+    "exit_t": 2191372131,
+    "exit_price": 97491.2,
+    "pnl": 0.06
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "short",
+    "qty": 0.05,
+    "entry_t": 2319551178,
+    "entry_price": 97302.4,
+    "exit_t": 2319594178,
+    "exit_price": 97300.8,
+    "pnl": 0.08
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "short",
+    "qty": 0.02,
+    "entry_t": 2363977552,
+    "entry_price": 97616.4,
+    "exit_t": 2364025552,
+    "exit_price": 97611.4,
+    "pnl": 0.1
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "long",
+    "qty": 0.02,
+    "entry_t": 2378177689,
+    "entry_price": 97493.5,
+    "exit_t": 2378190689,
+    "exit_price": 97488.6,
+    "pnl": -0.1
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "long",
+    "qty": 0.05,
+    "entry_t": 2530109889,
+    "entry_price": 97337.0,
+    "exit_t": 2530147889,
+    "exit_price": 97341.0,
+    "pnl": 0.2
+   },
+   {
+    "asset": "BTCUSDT",
+    "side": "long",
+    "qty": 0.02,
+    "entry_t": 2591507351,
+    "entry_price": 97370.7,
+    "exit_t": 2591555351,
+    "exit_price": 97361.2,
+    "pnl": -0.19
+   }
+  ]
+ }
+}
