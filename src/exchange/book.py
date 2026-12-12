@@ -2,6 +2,7 @@
 from collections import deque
 
 from src.exchange.order import Order, Side
+from src.exchange.trade import Trade
 
 
 class OrderBook:
@@ -15,19 +16,67 @@ class OrderBook:
         self.bids = {}
         self.asks = {}
 
-    def add(self, order: Order) -> None:
-        """Put the order at the back of the queue for its side and price.
+    def add(self, order: Order) -> list[Trade]:
+        """Match an incoming order and rest what is left.
 
-        For now the order is assumed not to cross the book (no matching yet).
+        Match the order against the other side, best price first, then oldest first. Whatever is left rests in the book. Returns the trades, at the resting order's price.
         """
         if order.side == Side.BUY:
             levels = self.bids
+            opposite = self.asks
         else:
             levels = self.asks
+            opposite = self.bids
+        trades = []
+        while order.quantity > 0 and self._crosses(order):
+            price = self._best_against(order)
+            assert price is not None
+            queue = opposite[price]
+            resting = queue[0]
+            quantity = min(order.quantity, resting.quantity)
+            if order.side == Side.BUY:
+                buyer = order
+                seller = resting 
+            else:
+                buyer = resting
+                seller = order
+            trade = Trade(buyer.order_id, seller.order_id, buyer.agent_id,seller.agent_id, price, quantity)
+            trades.append(trade)
+            order.quantity -= quantity
+            resting.quantity -= quantity
+            if resting.quantity == 0:
+                queue.popleft()
+                if not queue:
+                    del opposite[price]
+        if order.quantity > 0:
+            if order.price not in levels:
+                levels[order.price] = deque()
+            levels[order.price].append(order)
+        return trades
 
-        if order.price not in levels:
-            levels[order.price] = deque()
-        levels[order.price].append(order)
+    def _best_against(self, order: Order) -> int | None:
+        """Best price on the other side: the best ask for a buy, the best bid for a sell.
+
+        None if the other side is empty.
+        """
+        if order.side == Side.BUY:
+            return self.best_ask()
+        else: 
+            return self.best_bid()
+
+    def _crosses(self, order: Order) -> bool:
+        """True if the best price on the other side is good enough for the order.
+
+        A buy crosses if the best ask exists and is <= its price.
+        A sell crosses if the best bid exists and is >= its price.
+        """
+        price = self._best_against(order)
+        if price is None:
+            return False
+        if order.side == Side.BUY:
+            return price <= order.price
+        else: 
+            return price >= order.price
     
     def best_bid(self) -> int | None:
         """Highest buy price, or None if there are no bids."""
