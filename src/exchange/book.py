@@ -15,6 +15,7 @@ class OrderBook:
         """Start with an empty book: no bids, no asks."""
         self.bids = {}
         self.asks = {}
+        self.orders = {}    # order_id -> Order, only orders resting in the book
 
     def add(self, order: Order) -> list[Trade]:
         """Match an incoming order and rest what is left.
@@ -46,12 +47,14 @@ class OrderBook:
             resting.quantity -= quantity
             if resting.quantity == 0:
                 queue.popleft()
+                del self.orders[resting.order_id]
                 if not queue:
                     del opposite[price]
         if order.quantity > 0:
             if order.price not in levels:
                 levels[order.price] = deque()
             levels[order.price].append(order)
+            self.orders[order.order_id] = order
         return trades
 
     def _best_against(self, order: Order) -> int | None:
@@ -102,3 +105,24 @@ class OrderBook:
         for order in levels[price]:
             total += order.quantity
         return total
+
+    def cancel(self, order_id: int) -> bool:
+        """Remove a resting order from the book.
+
+        Returns True if the order was found and removed, False if it is not in the book
+        (unknown id, already filled or already cancelled).
+        """
+        if order_id not in self.orders: 
+            return False
+        order = self.orders[order_id]
+        if order.side == Side.BUY:
+            levels = self.bids
+        else: 
+            levels = self.asks
+        queue = levels[order.price]
+        queue.remove(order)
+        if not queue:
+            del levels[order.price]
+        del self.orders[order_id]
+        return True
+    
