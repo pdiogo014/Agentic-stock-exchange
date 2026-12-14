@@ -1,0 +1,104 @@
+"""The exchange: the only way agents reach the book and their accounts."""
+from src.exchange.account import Account, Accounts
+from src.exchange.book import OrderBook
+from src.exchange.order import Order, Side
+from src.exchange.trade import Trade
+
+
+class Exchange:
+    """One asset: the order book, the agents' accounts and the order ids.
+
+    Buys only with cash. Short selling with an initial margin (see _check_sell).
+    """
+
+    def __init__(self, initial_margin: int = 50) -> None:
+        """Empty book, no accounts, first order id 1.
+
+        initial_margin: percent of a short position's value that equity must cover.
+        """
+        self.book = OrderBook()
+        self.accounts = Accounts()
+        self.initial_margin = initial_margin
+        self.next_order_id = 1
+
+    def open_account(self, agent_id: str, cash: int, position: int = 0) -> Account:
+        """Open an account with this cash and these units, and return it."""
+        account = self.accounts.open(agent_id, cash)
+        account.position = position
+        return account
+
+    def submit(self, agent_id: str, side: Side, price: int, quantity: int) -> tuple[int, list[Trade]]:
+        """Check, number, match and settle an order. Returns (order_id, trades).
+
+        Raise KeyError if the agent has no account, ValueError if the order is bad or
+        breaks a limit. A refused order uses no id and changes nothing.
+        """
+        account = self.accounts.get(agent_id)
+        order = Order(self.next_order_id, agent_id, side, price, quantity)
+        if side == Side.BUY:
+            self._check_buy(account, price, quantity)
+        else:
+            self._check_sell(account, price, quantity)
+        self.next_order_id += 1
+        trades = self.book.add(order)
+        for trade in trades:
+            self.accounts.apply(trade)
+        return order.order_id, trades
+
+    def cancel(self, agent_id: str, order_id: int) -> bool:
+        """Cancel one of the agent's own resting orders. False if not found or not theirs."""
+        order = self.book.orders.get(order_id)
+        if order is None:
+            return False
+        if order.agent_id != agent_id:
+            return False
+        return self.book.cancel(order_id)
+
+    def _resting_buy_cost(self, agent_id: str) -> int:
+        """Cash promised by the agent's resting buys: price * quantity, summed."""
+        total = 0
+        for order in self.book.orders.values():
+            if order.agent_id == agent_id and order.side == Side.BUY:
+                total += order.price * order.quantity
+        return total
+
+    def _resting_sell_units(self, agent_id: str) -> int:
+        """Units promised by the agent's resting sells."""
+        total = 0
+        for order in self.book.orders.values():
+            if order.agent_id == agent_id and order.side == Side.SELL:
+                total += order.quantity
+        return total
+
+    def _check_buy(self, account: Account, price: int, quantity: int) -> None:
+        """Raise ValueError if cash minus resting buys does not cover price * quantity."""
+        available = account.cash - self._resting_buy_cost(account.agent_id)
+        if available < (price * quantity):
+            raise ValueError(
+                f"{account.agent_id!r} has {available} cash available, "
+                f"the order needs {price * quantity}"
+            )
+
+    def _check_sell(self, account: Account, price: int, quantity: int) -> None:
+        """Raise ValueError if the sell would leave a short the equity cannot cover.
+
+        Position after = position - resting sells - quantity. If that is not below zero,
+        nothing to check. Otherwise, with p = the higher of price and the best bid:
+        equity = cash + position * p, short value = -(position after) * p, and
+        equity must be at least initial_margin percent of the short value.
+        """
+        after = account.position - self._resting_sell_units(account.agent_id) - quantity
+        if after >= 0:
+            return 
+        p = self.book.best_bid()
+        if p is None: 
+            p = price
+        else: 
+            p = max(price, p)
+        equity = account.cash + account.position * p
+        short_value = -after * p
+        if equity * 100 < self.initial_margin * short_value:
+            raise ValueError(
+                f"{account.agent_id!r} has equity {equity}, a short worth {short_value} "
+                f"needs {self.initial_margin}% of it"
+            )

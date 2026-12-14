@@ -35,3 +35,5 @@ cd site/static && python3 -m http.server 8000
 - One asset until phase 5.
 - Prices and quantities in the engine are integers.
 - Self trades are left open for now (see "Open points" in the README).
+- The exchange copies the mechanism of a real margin account, kept simple. Buys only with cash: cash must cover the order plus the agent's resting buys, so cash never goes negative. Short selling is allowed with an initial margin: equity (cash + position x price) must cover a percentage (default 50) of the short position's value. A maintenance margin (default 25) with forced buy in comes in a later step, after market orders. No borrow fee for now (needs the clock of phase 2).
+- Order ids are given by the exchange, not by the agents. An agent can only cancel its own orders.
