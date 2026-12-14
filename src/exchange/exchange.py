@@ -27,7 +27,7 @@ class Exchange:
         account.position = position
         return account
 
-    def submit(self, agent_id: str, side: Side, price: int, quantity: int) -> tuple[int, list[Trade]]:
+    def submit(self, agent_id: str, side: Side, price: int | None, quantity: int) -> tuple[int, list[Trade]]:
         """Check, number, match and settle an order. Returns (order_id, trades).
 
         Raise KeyError if the agent has no account, ValueError if the order is bad or
@@ -36,9 +36,20 @@ class Exchange:
         account = self.accounts.get(agent_id)
         order = Order(self.next_order_id, agent_id, side, price, quantity)
         if side == Side.BUY:
-            self._check_buy(account, price, quantity)
+            if price is None:
+                units, cost = self.book.cost_to_fill(Side.BUY, quantity)
+            else:
+                cost = price * quantity
+            self._check_buy(account, cost)
         else:
-            self._check_sell(account, price, quantity)
+            if price is None:
+                units, _ = self.book.cost_to_fill(Side.SELL, quantity)
+                if units > 0:
+                    best_bid = self.book.best_bid()
+                    assert best_bid is not None
+                    self._check_sell(account, best_bid, units)
+            else:
+                self._check_sell(account, price, quantity)
         self.next_order_id += 1
         trades = self.book.add(order)
         for trade in trades:
@@ -70,13 +81,13 @@ class Exchange:
                 total += order.quantity
         return total
 
-    def _check_buy(self, account: Account, price: int, quantity: int) -> None:
-        """Raise ValueError if cash minus resting buys does not cover price * quantity."""
+    def _check_buy(self, account: Account, cost: int) -> None:
+        """Raise ValueError if cash minus resting buys does not cover cost."""
         available = account.cash - self._resting_buy_cost(account.agent_id)
-        if available < (price * quantity):
+        if available < cost:
             raise ValueError(
                 f"{account.agent_id!r} has {available} cash available, "
-                f"the order needs {price * quantity}"
+                f"the order needs {cost}"
             )
 
     def _check_sell(self, account: Account, price: int, quantity: int) -> None:

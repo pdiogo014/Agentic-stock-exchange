@@ -127,4 +127,26 @@ class OrderBook:
             del levels[order.price]
         del self.orders[order_id]
         return True
-    
+
+    def cost_to_fill(self, side: Side, quantity: int) -> tuple[int, int]:
+        """What a market order of this side and quantity would get from the book now.
+
+        Walks the other side, best price first. Returns (units, cost): how many units
+        would trade, up to quantity, and their total price. Changes nothing.
+        """
+        if side == Side.BUY:
+            levels = self.asks
+            prices = sorted(self.asks)
+        else:
+            levels = self.bids
+            prices = sorted(self.bids, reverse=True)
+        units = 0
+        cost = 0
+        for price in prices:
+            for order in levels[price]:
+                take = min(quantity - units, order.quantity)
+                units += take
+                cost += take * price
+                if units == quantity:
+                    return units, cost
+        return units, cost
