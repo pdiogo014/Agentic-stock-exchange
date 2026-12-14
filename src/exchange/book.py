@@ -50,7 +50,7 @@ class OrderBook:
                 del self.orders[resting.order_id]
                 if not queue:
                     del opposite[price]
-        if order.quantity > 0:
+        if order.quantity > 0 and order.price is not None:
             if order.price not in levels:
                 levels[order.price] = deque()
             levels[order.price].append(order)
@@ -76,6 +76,8 @@ class OrderBook:
         price = self._best_against(order)
         if price is None:
             return False
+        if order.price is None:
+            return True
         if order.side == Side.BUY:
             return price <= order.price
         else: 
