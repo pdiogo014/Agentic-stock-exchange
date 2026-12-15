@@ -208,6 +208,7 @@ def test_cash_never_negative_and_totals_never_change_with_market_orders():
         except ValueError:
             continue
         order_ids.append(order_id)
-        assert all(e.accounts.get(x).cash >= 0 for x in agents)
+        liquidated = {t.buyer_id for t in e.liquidations}
+        assert all(e.accounts.get(x).cash >= 0 or x in liquidated for x in agents)
         assert sum(e.accounts.get(x).cash for x in agents) == 4000
         assert sum(e.accounts.get(x).position for x in agents) == 80

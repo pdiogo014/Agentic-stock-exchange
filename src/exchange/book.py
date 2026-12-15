@@ -20,7 +20,9 @@ class OrderBook:
     def add(self, order: Order) -> list[Trade]:
         """Match an incoming order and rest what is left.
 
-        Match the order against the other side, best price first, then oldest first. Whatever is left rests in the book. Returns the trades, at the resting order's price.
+        Match the order against the other side, best price first, then oldest first.
+        Whatever is left rests in the book, unless it is a market order: then it is
+        dropped. Returns the trades, at the resting order's price.
         """
         if order.side == Side.BUY:
             levels = self.bids

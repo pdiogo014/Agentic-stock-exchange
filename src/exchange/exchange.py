@@ -11,15 +11,19 @@ class Exchange:
     Buys only with cash. Short selling with an initial margin (see _check_sell).
     """
 
-    def __init__(self, initial_margin: int = 50) -> None:
+    def __init__(self, initial_margin: int = 50, maintenance_margin: int = 25) -> None:
         """Empty book, no accounts, first order id 1.
 
         initial_margin: percent of a short position's value that equity must cover.
+        maintenance_margin: percent below which a short is bought back by force.
         """
         self.book = OrderBook()
         self.accounts = Accounts()
         self.initial_margin = initial_margin
         self.next_order_id = 1
+        self.maintenance_margin = maintenance_margin
+        self.last_price = None
+        self.liquidations = []
 
     def open_account(self, agent_id: str, cash: int, position: int = 0) -> Account:
         """Open an account with this cash and these units, and return it."""
@@ -54,6 +58,8 @@ class Exchange:
         trades = self.book.add(order)
         for trade in trades:
             self.accounts.apply(trade)
+            self.last_price = trade.price
+        self._liquidate_all()
         return order.order_id, trades
 
     def cancel(self, agent_id: str, order_id: int) -> bool:
@@ -113,3 +119,49 @@ class Exchange:
                 f"{account.agent_id!r} has equity {equity}, a short worth {short_value} "
                 f"needs {self.initial_margin}% of it"
             )
+
+    def _below_maintenance(self, account: Account) -> bool:
+        """True if the account is short and its equity, at the last price, is below
+        maintenance_margin percent of the short position's value."""
+        if account.position >= 0 or self.last_price is None:
+            return False
+        p = self.last_price
+        equity = account.cash + account.position * p
+        short_value = -account.position * p
+        return equity * 100 < self.maintenance_margin * short_value
+
+    def _liquidate(self, agent_id: str) -> list[Trade]:
+        """Cancel the agent's resting orders, then buy back its short at market.
+
+        The buy skips the cash check. Returns the trades (empty if the book had no asks).
+        """
+        ids = []
+        for order in self.book.orders.values():
+            if order.agent_id == agent_id:
+                ids.append(order.order_id)
+        for order_id in ids:
+            self.book.cancel(order_id)
+        account = self.accounts.get(agent_id)
+        quantity = -account.position
+        order = Order(self.next_order_id, agent_id, Side.BUY, None, quantity)
+        self.next_order_id += 1
+        trades = self.book.add(order)
+        for trade in trades: 
+            self.accounts.apply(trade) 
+            self.last_price = trade.price
+            self.liquidations.append(trade)
+        return trades
+
+    def _liquidate_all(self) -> None:
+        """Liquidate every account below maintenance, again and again while a
+        liquidation made trades, since each one can move the price."""
+        while True:
+            restart = False
+            for account in self.accounts.by_agent.values():
+                if self._below_maintenance(account):
+                    trades = self._liquidate(account.agent_id)
+                    if trades:
+                        restart = True
+                        break
+            if not restart:
+                return
