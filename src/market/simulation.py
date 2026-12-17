@@ -33,10 +33,11 @@ class Simulation:
     latency can be added later without changing the agents.
     """
 
-    def __init__(self, exchange: Exchange, initial_price, seed, step_ms= 100, fundamental=None) -> None:
+    def __init__(self, exchange: Exchange, initial_price, seed, step_ms= 100, fundamental=None, recorder=None) -> None:
         """initial_price: price the agents see before the first trade.
         seed: seed of the only random generator of the run.
         fundamental: if given, it moves one step at the end of every step.
+        recorder: if given, it takes a snapshot of every step, before the clock moves.
         """
         self.exchange = exchange
         self.initial_price = initial_price
@@ -46,6 +47,7 @@ class Simulation:
         self.agents = []
         self.events = []
         self.fundamental = fundamental
+        self.recorder = recorder
 
     def add_agent(self, agent: Agent, cash, position=0):
         """Open the agent's account and add it to the run."""
@@ -104,6 +106,8 @@ class Simulation:
             actions = agent.act(view, self.rng)
             for action in actions:
                 self._execute(agent.agent_id, action)
+        if self.recorder is not None:
+            self.recorder.record(self)
         self.time_ms += self.step_ms
         if self.fundamental is not None:
             self.fundamental.step()
