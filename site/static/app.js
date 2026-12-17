@@ -466,6 +466,8 @@ function renderChart(asset, a) {
       p.volume.update(toVolume(rows[i]));
     }
   }
+  // while there are fewer bars than BARS_SHOWN, keep all of them in view as new ones arrive
+  if (rows.length > p.barCount && rows.length <= BARS_SHOWN) p.needsView = true;
   p.barCount = rows.length;
   p.lastBar = rows.length ? toBar(rows[rows.length - 1]) : null;
   p.lastVolume = rows.length ? rows[rows.length - 1][5] : undefined;
