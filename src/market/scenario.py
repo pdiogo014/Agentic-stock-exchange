@@ -1,3 +1,4 @@
+"""Ready made markets. The default one is used by the phase 2 test, the analysis and the site."""
 from src.agents.noise import NoiseAgent
 from src.agents.value import ValueAgent
 from src.exchange.exchange import Exchange
@@ -5,12 +6,19 @@ from src.market.fundamental import Fundamental
 from src.market.recorder import Recorder
 from src.market.simulation import Simulation
 
-START_PRICE = 10_000
-CASH = 10_000_000
-POSITION = 1_000
+START_PRICE = 10_000  # $100.00 with a tick of $0.01
+CASH = 10_000_000  # $100,000 per agent
+POSITION = 1_000  # shares per agent, also $100,000 at the start price
 
 
 def default_market(seed, n_noise=20, n_value=5):
+    """A market like one liquid stock, ready to run.
+
+    The fundamental has no pull to a mean (kappa 0) and a shock of 0.4 ticks per
+    100 ms step, about 2 percent a day. Every agent starts with the same cash and
+    shares. The fundamental gets its own seed (seed + 1000), so its path does not
+    share random numbers with the agents. Same seed, same market.
+    """
     fundamental = Fundamental(mean=START_PRICE, kappa=0, sigma=0.4, seed=seed + 1000)
     sim = Simulation(
         Exchange(),
