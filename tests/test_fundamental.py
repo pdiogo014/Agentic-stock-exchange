@@ -104,3 +104,43 @@ def test_stays_around_the_mean():
     values = path(f, 20_000)
     assert abs(statistics.mean(values) - 1000) < 10
     assert 8 < statistics.stdev(values) < 30
+
+
+# The exact value: shocks smaller than a tick are kept
+
+
+def test_exact_starts_at_the_start():
+    assert Fundamental(mean=10_000, kappa=0, sigma=0.4, seed=1).exact == 10_000
+    assert Fundamental(mean=10_000, kappa=0, sigma=0.4, seed=1, start=9_000).exact == 9_000
+
+
+def test_value_is_the_exact_value_rounded():
+    f = Fundamental(mean=10_000, kappa=0, sigma=0.4, seed=6)
+    for _ in range(2000):
+        f.step()
+        assert f.value == round(f.exact)
+
+
+def test_small_shocks_are_not_lost():
+    f = Fundamental(mean=10_000, kappa=0, sigma=0.4, seed=7)
+    exact = [f.exact]
+    for _ in range(10_000):
+        f.step()
+        exact.append(f.exact)
+    changes = [b - a for a, b in itertools.pairwise(exact)]
+    assert 0.38 < statistics.stdev(changes) < 0.42
+
+
+def test_pull_uses_the_exact_value():
+    f = Fundamental(mean=1000, kappa=0.5, sigma=0, seed=1, start=1001)
+    f.step()
+    assert f.exact == 1000.5
+    f.step()
+    assert f.exact == 1000.25
+
+
+def test_exact_never_below_one():
+    f = Fundamental(mean=5, kappa=0, sigma=50, seed=3)
+    for _ in range(2000):
+        f.step()
+        assert f.exact >= 1
