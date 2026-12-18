@@ -18,8 +18,8 @@ Work goes in phases. Each one ends with something that runs and a test that says
 | --- | --- | --- |
 | 0 | Repository, environment, README, metrics written down | done (reading the ABIDES and Lopez-Lira papers is still open) |
 | 1 | Matching engine: order book, accounts, tests | done |
-| 2 | Market and noise agents | next |
-| 3 | Rule based agents (momentum, mean reversion, market maker) | not started |
+| 2 | Market and noise agents | done |
+| 3 | Rule based agents (momentum, mean reversion, market maker) | next |
 | 4 | Reinforcement learning agent (PPO) | not started |
 | 5 | Systematic evaluation, then real BTCUSDT data | not started |
 | 6 | LLM agents | not started |
@@ -35,6 +35,17 @@ One asset until phase 5. The site grows a little with each phase.
   - `Order` and `OrderBook`: limit and market orders, price then time priority, trades at the resting order's price, cancel by order id. Market orders never rest: what is left is dropped.
   - `Accounts`: cash and position per agent, changed by each trade.
   - `Exchange`, the only way agents reach the book: it gives the order ids, lets an agent cancel only its own orders, and checks limits before an order reaches the book.
+- The market in `src/market/` and the first agents in `src/agents/` (phase 2), with 322 tests:
+  - `Simulation`: a clock of 100 ms steps. Each step every agent sees a `MarketView` (best bid and ask, last price, its cash, position and open orders) and returns its actions. One seed gives the same run every time.
+  - `Fundamental`: the hidden true value, a random walk in ticks with its own seed.
+  - `NoiseAgent` trades at random around the mid. `ValueAgent` sees the fundamental with an error and trades towards it.
+  - `Recorder`: one snapshot of the market per step. `tools/sim_to_replay.py` turns a run into the site's fixture files.
+  - `default_market`: 20 noise and 5 value agents on one stock at $100.00. The phase 2 test runs it for two hours of market time and checks that the price stays with the fundamental (mean gap 5 ticks).
+- Stylized facts of the default market, 10 seeds of 60 minutes, in `results/stylized.json` (`tools/run_market.py`, 1 second returns of the mid):
+  - Fat tails: excess kurtosis 3.7.
+  - Returns have a negative autocorrelation at lag 1 (-0.25), where real markets are close to 0. The value agents pull the price back.
+  - Volatility clusters, but briefly: the autocorrelation of absolute returns is 0.14 at 1 second, 0.07 at 2 seconds and about 0 after 10 seconds. In real markets it decays over hours or days. None of the phase 2 agents reacts to recent moves, so this is expected, and it is a baseline for the agents of phase 3.
+  - Mean spread 2.9 ticks, both sides of the book present 99.8 percent of the time.
 
 ## Exchange rules
 
@@ -100,3 +111,4 @@ Updated as the project moves.
 
 - 2026-12-11: repository created with the site and the project layout. Phase 0 closed.
 - 2026-12-15: matching engine done: order book, matching, cancels, accounts, the exchange with cash and margin limits, market orders and forced buy in. Phase 1 closed.
+- 2026-12-18: market, noise and value agents, recorder and stylized facts done. The mid now rounds half ticks to the even price: rounding down made the price drift to zero after about half an hour. Phase 2 closed.
