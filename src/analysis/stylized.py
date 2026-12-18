@@ -96,3 +96,33 @@ def summary(snapshots, every=10, price="last"):
         "mean_spread":     sum(s) / len(s),
         "two_sided":       len(s) / len(snapshots),
     }
+
+
+def acf_profile(xs, max_lag):
+    """The autocorrelation of xs at every lag from 1 to max_lag, in order.
+
+    profile[0] is lag 1. A curve that falls slowly means a long memory.
+    """
+    profile = []
+    for lag in range(1, max_lag + 1):
+        profile.append(autocorrelation(xs, lag))
+    return profile
+
+
+def abs_return_profile(snapshots, every, price, max_lag):
+    """The acf_profile of the absolute returns of one run: how long volatility clusters.
+
+    every: returns are taken over this many steps.
+    price: "last" for the last trade price, "mid" for the mid of the book.
+    """
+    if price == "last":
+        prices = last_prices(snapshots)
+    elif price == "mid":
+        prices = mid_prices(snapshots)
+    else:
+        raise ValueError(f"price must be 'last' or 'mid', got {price!r}")
+    r = returns(sample(prices, every))
+    abs_r = []
+    for x in r:
+        abs_r.append(abs(x))
+    return acf_profile(abs_r, max_lag)

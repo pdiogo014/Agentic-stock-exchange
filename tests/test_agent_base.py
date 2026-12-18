@@ -38,8 +38,18 @@ def test_mid_is_halfway():
     assert view(best_bid=99, best_ask=101).mid() == 100
 
 
-def test_mid_rounds_down():
-    assert view(best_bid=99, best_ask=100).mid() == 99
+def test_mid_half_tick_goes_to_the_even_price():
+    assert view(best_bid=99, best_ask=100).mid() == 100
+    assert view(best_bid=100, best_ask=101).mid() == 100
+
+
+def test_mid_has_no_bias():
+    # over many one tick spreads, the rounding errors cancel out
+    errors = []
+    for bid in range(1000, 1100):
+        v = view(best_bid=bid, best_ask=bid + 1)
+        errors.append(v.mid() - (bid + bid + 1) / 2)
+    assert sum(errors) == 0
 
 
 def test_mid_is_none_without_bids():

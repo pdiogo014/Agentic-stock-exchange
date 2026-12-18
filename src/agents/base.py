@@ -43,10 +43,14 @@ class MarketView:
     open_orders: tuple[int, ...]
 
     def mid(self) -> int | None:
-        """Midpoint of best bid and best ask, rounded down. None if a side is empty."""
+        """Midpoint of best bid and best ask. None if a side is empty.
+
+        A half tick goes to the even price (Python's round), so 99.5 gives 100 and
+        100.5 gives 100. Over many quotes the rounding has no bias up or down.
+        """
         if self.best_bid is None or self.best_ask is None:
             return None
-        return (self.best_bid + self.best_ask) // 2
+        return round((self.best_bid + self.best_ask)/2)
 
     def spread(self) -> int | None:
         """Best ask minus best bid. None if a side is empty."""

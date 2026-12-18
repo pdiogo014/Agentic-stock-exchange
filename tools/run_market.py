@@ -10,7 +10,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.analysis.batch import average, measure, steps_for
+from src.analysis.batch import average, average_profile, measure, steps_for
 from src.market.scenario import default_market
 
 
@@ -25,18 +25,20 @@ def main(argv=None):
     parser.add_argument("--every", type=int, default=10)
     parser.add_argument("--out", default="results")
     parser.add_argument("--save", action="store_true")
+    parser.add_argument("--max-lag", type=int, default=60)
     args = parser.parse_args(argv)
 
     seeds = list(range(1, args.seeds + 1))
     steps = steps_for(args.minutes)
-    rows = measure(seeds, steps, args.every)
+    rows = measure(seeds, steps, args.every, args.max_lag)
 
     table = {
         "seeds": seeds,
         "minutes": args.minutes,
         "every": args.every,
+        "max_lag": args.max_lag,
         "rows": rows,
-        "average": {"last": average(rows, "last"), "mid": average(rows, "mid")},
+        "average": {"last": average(rows, "last"), "mid": average(rows, "mid"), "profile": average_profile(rows)},
     }
 
     out = pathlib.Path(args.out)

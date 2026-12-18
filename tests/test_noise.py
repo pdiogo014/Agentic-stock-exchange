@@ -154,10 +154,10 @@ def test_limit_price_around_the_mid():
     assert prices == set(range(995, 1006))
 
 
-def test_mid_rounds_down():
+def test_mid_half_tick_goes_to_the_even_price():
     agent = NoiseAgent("n", p_act=1, p_market=0, max_offset=0)
     prices = {s.price for s in submits(agent, view(best_bid=998, best_ask=1001))}
-    assert prices == {999}
+    assert prices == {1000}
 
 
 def test_limit_price_around_last_price_when_a_side_is_empty():

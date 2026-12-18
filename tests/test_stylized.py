@@ -5,6 +5,8 @@ import random
 import pytest
 
 from src.analysis.stylized import (
+    abs_return_profile,
+    acf_profile,
     autocorrelation,
     kurtosis,
     last_prices,
@@ -132,6 +134,49 @@ def test_autocorrelation_finds_memory():
 def test_autocorrelation_of_a_constant_is_an_error():
     with pytest.raises(ValueError):
         autocorrelation([5, 5, 5, 5], 1)
+
+
+# acf_profile and abs_return_profile (step 8b)
+
+
+def test_acf_profile_is_one_value_per_lag():
+    xs = [1, -1] * 5
+    assert acf_profile(xs, 3) == pytest.approx([-0.9, 0.8, -0.7])
+
+
+def test_acf_profile_starts_at_lag_one():
+    rng = random.Random(6)
+    xs = [rng.gauss(0, 1) for _ in range(500)]
+    profile = acf_profile(xs, 10)
+    assert len(profile) == 10
+    assert profile[0] == pytest.approx(autocorrelation(xs, 1))
+    assert profile[9] == pytest.approx(autocorrelation(xs, 10))
+
+
+def test_acf_profile_of_long_memory_decays_slowly():
+    rng = random.Random(7)
+    xs = [0.0]
+    for _ in range(50_000):
+        xs.append(0.95 * xs[-1] + rng.gauss(0, 1))
+    profile = acf_profile(xs, 20)
+    assert profile[0] == pytest.approx(0.95, abs=0.02)
+    assert profile[19] == pytest.approx(0.95**20, abs=0.05)
+
+
+def test_abs_return_profile_of_made_up_snapshots():
+    books = [(99, 101), (100, 104), (98, 101), (101, 104), (99, 100), (102, 106), (100, 101)]
+    snaps = [snap(b, a, 100) for b, a in books]
+    r = returns([(b + a) / 2 for b, a in books])
+    expected = acf_profile([abs(x) for x in r], 2)
+    assert abs_return_profile(snaps, every=1, price="mid", max_lag=2) == pytest.approx(expected)
+
+
+def test_abs_return_profile_samples_first():
+    prices = [100, 101, 103, 102, 104, 101, 105, 103, 108, 104, 106, 101, 107]
+    snaps = [snap(p - 1, p + 1, p) for p in prices]
+    r = returns(sample(prices, 2))
+    expected = acf_profile([abs(x) for x in r], 2)
+    assert abs_return_profile(snaps, every=2, price="last", max_lag=2) == pytest.approx(expected)
 
 
 # spreads

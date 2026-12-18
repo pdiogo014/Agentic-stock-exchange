@@ -7,3 +7,5 @@ __pycache__/
 # large raw simulation logs; the tables in results/ are small and stay
 results/*.parquet
 results/raw/
+# private notes for Claude: server address, never on GitHub
+CLAUDE.local.md
