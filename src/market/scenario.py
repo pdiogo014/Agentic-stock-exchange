@@ -18,10 +18,13 @@ def default_market(seed, n_noise=20, n_value=5):
     100 ms step, about 2 percent a day. Every agent starts with the same cash and
     shares. The fundamental gets its own seed (seed + 1000), so its path does not
     share random numbers with the agents. Same seed, same market.
+
+    Trades pay fees like a US stock: 1 basis point for the taker (1 tick per unit at
+    the start price), nothing for the maker.
     """
     fundamental = Fundamental(mean=START_PRICE, kappa=0, sigma=0.4, seed=seed + 1000)
     sim = Simulation(
-        Exchange(),
+        Exchange(taker_fee_bps=1, maker_fee_bps=0),
         initial_price=START_PRICE,
         seed=seed,
         fundamental=fundamental,

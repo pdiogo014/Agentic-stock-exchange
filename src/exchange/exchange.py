@@ -5,17 +5,26 @@ from src.exchange.order import Order, Side
 from src.exchange.trade import Trade
 
 
+def fee(value: int, bps: int) -> int:
+    """The fee on a trade worth `value` ticks at `bps` basis points, rounded down."""
+    return value * bps // 10000
+
+
 class Exchange:
     """One asset: the order book, the agents' accounts and the order ids.
 
     Buys only with cash. Short selling with an initial margin (see _check_sell).
+    Every trade pays a taker fee and a maker fee (see _charge_fees), kept in fees.
     """
 
-    def __init__(self, initial_margin: int = 50, maintenance_margin: int = 25) -> None:
+    def __init__(self, initial_margin: int = 50, maintenance_margin: int = 25, taker_fee_bps: int = 0, maker_fee_bps: int = 0) -> None:
         """Empty book, no accounts, first order id 1.
 
         initial_margin: percent of a short position's value that equity must cover.
         maintenance_margin: percent below which a short is bought back by force.
+        taker_fee_bps: fee of the incoming order that crosses the book, in basis points.
+        maker_fee_bps: fee of the resting order, in basis points.
+        Raise ValueError if either is negative.
         """
         self.book = OrderBook()
         self.accounts = Accounts()
@@ -24,6 +33,11 @@ class Exchange:
         self.maintenance_margin = maintenance_margin
         self.last_price = None
         self.liquidations = []
+        self.taker_fee_bps = taker_fee_bps
+        self.maker_fee_bps = maker_fee_bps
+        if self.taker_fee_bps < 0 or self.maker_fee_bps < 0:
+            raise ValueError("fees must not be negative")
+        self.fees = 0
 
     def open_account(self, agent_id: str, cash: int, position: int = 0) -> Account:
         """Open an account with this cash and these units, and return it."""
@@ -44,6 +58,7 @@ class Exchange:
                 units, cost = self.book.cost_to_fill(Side.BUY, quantity)
             else:
                 cost = price * quantity
+            cost += fee(cost, max(self.taker_fee_bps, self.maker_fee_bps))
             self._check_buy(account, cost)
         else:
             if price is None:
@@ -59,6 +74,7 @@ class Exchange:
         for trade in trades:
             self.accounts.apply(trade)
             self.last_price = trade.price
+            self._charge_fees(trade, order.order_id)
         self._liquidate_all()
         return order.order_id, trades
 
@@ -72,11 +88,13 @@ class Exchange:
         return self.book.cancel(order_id)
 
     def _resting_buy_cost(self, agent_id: str) -> int:
-        """Cash promised by the agent's resting buys: price * quantity, summed."""
+        """Cash promised by the agent's resting buys: price * quantity plus its fee at
+        the larger of the two rates, summed."""
         total = 0
         for order in self.book.orders.values():
             if order.agent_id == agent_id and order.side == Side.BUY:
-                total += order.price * order.quantity
+                cost = order.price * order.quantity
+                total += cost + fee(cost, max(self.taker_fee_bps, self.maker_fee_bps))
         return total
 
     def _resting_sell_units(self, agent_id: str) -> int:
@@ -149,6 +167,7 @@ class Exchange:
         for trade in trades: 
             self.accounts.apply(trade) 
             self.last_price = trade.price
+            self._charge_fees(trade, order.order_id)
             self.liquidations.append(trade)
         return trades
 
@@ -165,3 +184,21 @@ class Exchange:
                         break
             if not restart:
                 return
+
+    def _charge_fees(self, trade: Trade, taker_order_id: int) -> None:
+        """Take the taker fee and the maker fee of one trade from the two accounts,
+        and add both to self.fees. The taker is the side whose order id is taker_order_id."""
+        value = trade.price * trade.quantity
+        if trade.buy_order_id == taker_order_id:
+            taker_id = trade.buyer_id
+            maker_id = trade.seller_id
+        else:
+            taker_id = trade.seller_id
+            maker_id = trade.buyer_id
+        taker_fee = fee(value, self.taker_fee_bps)
+        maker_fee = fee(value, self.maker_fee_bps)
+        taker = self.accounts.get(taker_id)
+        taker.cash -= taker_fee
+        maker = self.accounts.get(maker_id)
+        maker.cash -= maker_fee
+        self.fees += taker_fee + maker_fee

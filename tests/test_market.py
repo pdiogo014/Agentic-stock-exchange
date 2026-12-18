@@ -61,6 +61,12 @@ def test_fundamental_like_a_real_stock():
     assert sim.initial_price == START_PRICE
 
 
+def test_fees_like_a_us_stock():
+    sim = default_market(seed=1)
+    assert sim.exchange.taker_fee_bps == 1
+    assert sim.exchange.maker_fee_bps == 0
+
+
 def test_value_agents_watch_the_simulation_fundamental():
     sim = default_market(seed=1)
     for agent in sim.agents:
@@ -83,13 +89,17 @@ def test_one_snapshot_per_step(run):
 
 def test_cash_and_units_are_kept(run):
     accounts = run.exchange.accounts.by_agent.values()
-    assert sum(a.cash for a in accounts) == 25 * CASH
+    assert sum(a.cash for a in accounts) + run.exchange.fees == 25 * CASH
     assert sum(a.position for a in accounts) == 25 * POSITION
 
 
 def test_trades_happen(run):
     volume = sum(t.quantity for s in run.recorder.snapshots for t in s.trades)
     assert volume > STEPS
+
+
+def test_fees_are_paid(run):
+    assert run.exchange.fees > 0
 
 
 def test_book_has_both_sides_almost_always(run):
