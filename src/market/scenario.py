@@ -1,4 +1,7 @@
 """Ready made markets. The default one is used by the phase 2 test, the analysis and the site."""
+from src.agents.market_maker import MarketMakerAgent
+from src.agents.mean_reversion import MeanReversionAgent
+from src.agents.momentum import MomentumAgent
 from src.agents.noise import NoiseAgent
 from src.agents.value import ValueAgent
 from src.exchange.exchange import Exchange
@@ -11,7 +14,7 @@ CASH = 10_000_000  # $100,000 per agent
 POSITION = 1_000  # shares per agent, also $100,000 at the start price
 
 
-def default_market(seed, n_noise=20, n_value=5):
+def default_market(seed, n_noise=20, n_value=5, n_momentum=0, n_reversion=0, n_maker=0):
     """A market like one liquid stock, ready to run.
 
     The fundamental has no pull to a mean (kappa 0) and a shock of 0.4 ticks per
@@ -21,6 +24,10 @@ def default_market(seed, n_noise=20, n_value=5):
 
     Trades pay fees like a US stock: 1 basis point for the taker (1 tick per unit at
     the start price), nothing for the maker.
+
+    n_momentum, n_reversion and n_maker add the phase 3 agents after the others, with
+    their default parameters, CASH and no shares, since their position limits count
+    from zero. With all three at 0 this is the phase 2 market.
     """
     fundamental = Fundamental(mean=START_PRICE, kappa=0, sigma=0.4, seed=seed + 1000)
     sim = Simulation(
@@ -34,4 +41,10 @@ def default_market(seed, n_noise=20, n_value=5):
         sim.add_agent(NoiseAgent(f"noise{i}"), cash=CASH, position=POSITION)
     for i in range(n_value):
         sim.add_agent(ValueAgent(f"value{i}", fundamental), cash=CASH, position=POSITION)
+    for i in range(n_momentum):
+        sim.add_agent(MomentumAgent(f"momentum{i}"), cash=CASH)
+    for i in range(n_reversion):
+        sim.add_agent(MeanReversionAgent(f"reversion{i}"), cash=CASH)
+    for i in range(n_maker):
+        sim.add_agent(MarketMakerAgent(f"maker{i}"), cash=CASH)
     return sim

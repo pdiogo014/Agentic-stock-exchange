@@ -1,4 +1,7 @@
 """Run the default market over many seeds and gather the stylized facts of each run."""
+import statistics
+
+from src.analysis.metrics import metrics_by_type
 from src.analysis.stylized import abs_return_profile, summary
 from src.market.scenario import default_market
 
@@ -48,4 +51,45 @@ def average_profile(rows):
         for row in rows:
             lags.append(row["profile"][i])
         result.append(sum(lags) / len(lags))
+    return result
+
+
+def measure_types(seeds, steps, every=10, max_lag=60, n_momentum=5, n_reversion=5, n_maker=1):
+    """One run of the mixed market per seed. Returns one row per seed:
+    {"seed": seed, "types": metrics_by_type, "mid": summary with the mid,
+     "profile": abs_return_profile of the mid, lags 1 to max_lag}.
+    """
+    rows = []
+    for seed in seeds:
+        sim = default_market(seed, n_momentum=n_momentum, n_reversion=n_reversion, n_maker=n_maker)
+        sim.run(steps)
+        assert sim.recorder is not None
+        snaps = sim.recorder.snapshots
+        rows.append({
+            "seed": seed,
+            "types": metrics_by_type(snaps, every),
+            "mid": summary(snaps, every, price="mid"),
+            "profile": abs_return_profile(snaps, every, price="mid", max_lag=max_lag),
+        })
+    return rows
+
+
+def average_types(rows):
+    """For each type and measure, the mean and the population deviation over the seeds:
+    {type: {measure: {"mean": m, "sd": s}}}. Seeds where the measure is None are left
+    out; if it is None in every seed, mean and sd are None.
+    """
+    result = {}
+    for t in rows[0]["types"]:
+        result[t] = {}
+        for name in rows[0]["types"][t]:
+            values = []
+            for row in rows:
+                value = row["types"][t][name]
+                if value is not None:
+                    values.append(value)
+            if values:
+                result[t][name] = {"mean": sum(values) / len(values), "sd": statistics.pstdev(values)}
+            else:
+                result[t][name] = {"mean": None, "sd": None}
     return result

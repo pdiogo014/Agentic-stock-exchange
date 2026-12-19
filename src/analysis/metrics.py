@@ -116,3 +116,33 @@ def agent_metrics(snapshots, agent_id, every=10):
         "win_rate": win_rate(rets),
         "trades": trade_count(snapshots, agent_id),
     }
+
+
+def agent_type(agent_id):
+    """The id without its number at the end: "noise12" -> "noise"."""
+    return agent_id.rstrip("0123456789")
+
+
+def metrics_by_type(snapshots, every=10):
+    """agent_metrics averaged over the agents of each type, plus "agents", how many
+    there are. A measure that is None for an agent is left out of its average, and
+    is None if it is None for every agent of the type.
+    """
+    groups = {}
+    for agent_id in snapshots[0].cash:
+        t = agent_type(agent_id)
+        if t not in groups:
+            groups[t] = []
+        groups[t].append(agent_metrics(snapshots, agent_id, every))
+
+    result = {}
+    for t, rows in groups.items():
+        averages = {"agents": len(rows)}
+        for key in rows[0]:
+            values = [row[key] for row in rows if row[key] is not None]
+            if values:
+                averages[key] = sum(values) / len(values)
+            else:
+                averages[key] = None
+        result[t] = averages
+    return result
