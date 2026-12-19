@@ -24,8 +24,9 @@ def rows():
 def test_one_row_per_seed(rows):
     assert [row["seed"] for row in rows] == [1, 2]
     for row in rows:
-        assert set(row) == {"seed", "types", "mid", "profile"}
+        assert set(row) == {"seed", "types", "trading", "mid", "profile"}
         assert set(row["types"]) == TYPES
+        assert set(row["trading"]) == TYPES
         assert len(row["profile"]) == 10
 
 
@@ -34,6 +35,7 @@ def test_rows_are_the_mixed_market(rows):
     sim.run(1500)
     snaps = sim.recorder.snapshots
     assert rows[1]["types"] == metrics_by_type(snaps, every=10)
+    assert rows[1]["trading"] == metrics_by_type(snaps, every=10, trading=True)
     assert rows[1]["mid"] == summary(snaps, every=10, price="mid")
     assert rows[1]["profile"] == abs_return_profile(snaps, every=10, price="mid", max_lag=10)
 
@@ -70,6 +72,21 @@ def test_average_types_skips_none():
     assert result["x"]["sharpe"] == {"mean": pytest.approx(4.0), "sd": pytest.approx(1.0)}
 
 
+def test_average_types_reads_the_key_it_is_given():
+    made_up = [
+        {"seed": 1, "types": {"x": {"profit": 1}}, "trading": {"x": {"profit": 10}}},
+        {"seed": 2, "types": {"x": {"profit": 3}}, "trading": {"x": {"profit": 30}}},
+    ]
+    assert average_types(made_up)["x"]["profit"]["mean"] == pytest.approx(2)
+    assert average_types(made_up, "trading")["x"]["profit"]["mean"] == pytest.approx(20)
+
+
+def test_new_agents_are_the_same_in_both(rows):
+    # they start with no shares, so trading equity is equity
+    for t in ["momentum", "reversion", "maker"]:
+        assert rows[0]["trading"][t] == rows[0]["types"][t]
+
+
 def test_average_types_all_none():
     made_up = [row(1, 10, None), row(2, 30, None)]
     assert average_types(made_up)["x"]["sharpe"] == {"mean": None, "sd": None}
@@ -101,11 +118,13 @@ def test_script_writes_the_table(tmp_path, capsys):
     assert table["agents"] == {"momentum": 5, "reversion": 5, "maker": 1}
     expected = measure_types(seeds=[1, 2], steps=600, every=10, max_lag=5)
     assert table["rows"] == json.loads(json.dumps(expected))
-    assert set(table["average"]) == {"types", "mid", "profile"}
+    assert set(table["average"]) == {"types", "trading", "mid", "profile"}
     assert set(table["average"]["types"]) == TYPES
+    assert set(table["average"]["trading"]) == TYPES
     assert table["average"]["mid"] == pytest.approx(average(expected, "mid"))
     assert table["average"]["profile"] == pytest.approx(average_profile(expected))
     out = capsys.readouterr().out
+    assert "trading equity" in out
     for t in TYPES:
         assert t + " |" in out
 

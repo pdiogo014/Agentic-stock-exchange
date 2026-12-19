@@ -24,8 +24,8 @@ def cell(stats):
 
 
 def main(argv=None):
-    """Run the seeds, write mixed.json in --out, print one table line per type and the
-    stylized facts of the mid.
+    """Run the seeds, write mixed.json in --out, print two tables (equity and trading
+    equity) with one line per type, and the stylized facts of the mid.
 
     argv: the options as a list, for tests. None reads them from the command line.
     """
@@ -47,6 +47,7 @@ def main(argv=None):
         n_momentum=args.momentum, n_reversion=args.reversion, n_maker=args.maker,
     )
     types = average_types(rows)
+    trading = average_types(rows, "trading")
 
     table = {
         "seeds": seeds,
@@ -55,7 +56,7 @@ def main(argv=None):
         "max_lag": args.max_lag,
         "agents": {"momentum": args.momentum, "reversion": args.reversion, "maker": args.maker},
         "rows": rows,
-        "average": {"types": types, "mid": average(rows, "mid"), "profile": average_profile(rows)},
+        "average": {"types": types, "trading": trading, "mid": average(rows, "mid"), "profile": average_profile(rows)},
     }
 
     out = pathlib.Path(args.out)
@@ -63,9 +64,11 @@ def main(argv=None):
     with open(out / "mixed.json", "w") as f:
         json.dump(table, f, indent=2)
 
-    print("type | " + " | ".join(COLUMNS))
-    for t, measures in types.items():
-        print(t + " | " + " | ".join(cell(measures[c]) for c in COLUMNS))
+    for title, averages in [("equity", types), ("trading equity, without the start shares", trading)]:
+        print(title)
+        print("type | " + " | ".join(COLUMNS))
+        for t, measures in averages.items():
+            print(t + " | " + " | ".join(cell(measures[c]) for c in COLUMNS))
     print("average mid", table["average"]["mid"])
 
 

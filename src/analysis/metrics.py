@@ -22,6 +22,34 @@ def equity(snapshots, agent_id):
         result.append(value)
     return result
 
+def start_position(snapshots, agent_id):
+    """The agent's position before the first step: its position in the first snapshot
+    minus the units it bought and plus the units it sold in that step, forced buy ins
+    included.
+    """
+    first = snapshots[0]
+    position = first.positions[agent_id]
+    for t in first.trades + first.liquidations:
+        if t.buyer_id == agent_id:
+            position -= t.quantity
+        if t.seller_id == agent_id:
+            position += t.quantity
+    return position
+
+
+def trading_equity(snapshots, agent_id):
+    """Equity without the shares the agent started with: cash + (position - start
+    position) * last price. What is left is the result of its own trades, not the move
+    of the price on shares it was given. Same as equity for an agent that starts with
+    no shares.
+    """
+    start = start_position(snapshots, agent_id)
+    result = []
+    for s in snapshots:
+        result.append(s.cash[agent_id] + (s.positions[agent_id] - start) * s.last_price)
+    return result
+
+
 def profit(values):
     """Last value minus the first."""
     return values[-1] - values[0]
@@ -101,10 +129,13 @@ def trade_count(snapshots, agent_id):
                 count += 1
     return count
 
-def agent_metrics(snapshots, agent_id, every=10):
+def agent_metrics(snapshots, agent_id, every=10, trading=False):
     """Every measure in one dict. The equity is sampled every `every` steps; the trades
-    are counted in every step."""
-    values = sample(equity(snapshots, agent_id), every)
+    are counted in every step. trading=True uses trading_equity instead of equity."""
+    if trading:
+        values = sample(trading_equity(snapshots, agent_id), every)
+    else:
+        values = sample(equity(snapshots, agent_id), every)
     rets = simple_returns(values)
     return {
         "profit": profit(values),
@@ -123,17 +154,18 @@ def agent_type(agent_id):
     return agent_id.rstrip("0123456789")
 
 
-def metrics_by_type(snapshots, every=10):
+def metrics_by_type(snapshots, every=10, trading=False):
     """agent_metrics averaged over the agents of each type, plus "agents", how many
     there are. A measure that is None for an agent is left out of its average, and
-    is None if it is None for every agent of the type.
+    is None if it is None for every agent of the type. trading is passed to
+    agent_metrics.
     """
     groups = {}
     for agent_id in snapshots[0].cash:
         t = agent_type(agent_id)
         if t not in groups:
             groups[t] = []
-        groups[t].append(agent_metrics(snapshots, agent_id, every))
+        groups[t].append(agent_metrics(snapshots, agent_id, every, trading))
 
     result = {}
     for t, rows in groups.items():
