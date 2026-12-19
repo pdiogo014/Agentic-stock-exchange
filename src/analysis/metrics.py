@@ -1,4 +1,13 @@
-"""How well each agent did, from its equity at each step."""
+"""How well each agent did, from its equity at each step.
+
+equity = cash + position * last price, in ticks. Fees are already out of the cash.
+From the equity: profit and profit_pct, and max_drawdown (largest fall from a peak,
+as a fraction of the peak). From the simple returns of the equity: volatility
+(population deviation), sharpe (mean / volatility) and sortino (mean / downside
+deviation, sqrt of the mean of min(r, 0) squared), both per period with a risk free
+rate of 0 and not annualised, and win_rate (positive share of the returns that are
+not 0). Measures that cannot be computed are None.
+"""
 import math
 import statistics
 
