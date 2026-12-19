@@ -1,0 +1,109 @@
+"""How well each agent did, from its equity at each step."""
+import math
+import statistics
+
+from src.analysis.stylized import sample
+
+
+def equity(snapshots, agent_id):
+    """cash + position * last price at each snapshot, in ticks."""
+    result = []
+    for s in snapshots:
+        value = s.cash[agent_id] + s.positions[agent_id] * s.last_price
+        result.append(value)
+    return result
+
+def profit(values):
+    """Last value minus the first."""
+    return values[-1] - values[0]
+
+def profit_pct(values):
+    """Profit in percent of the first value."""
+    return (profit(values) / values[0]) * 100
+
+def simple_returns(values):
+    """(new - old) / old between consecutive values. One fewer than the values."""
+    result = []
+    for i in range(1, len(values)):
+        result.append((values[i] - values[i- 1]) / values[i - 1])
+    return result
+
+def volatility(rets):
+    """Population deviation of the returns. 0.0 if there are none."""
+    if len(rets) == 0: 
+        result = 0.0
+    else:
+        result = statistics.pstdev(rets)
+    return result
+
+def sharpe(rets):
+    """Mean return over volatility, per period. None when the volatility is 0."""
+    vol = volatility(rets)
+    if vol == 0:
+        return None
+    else:
+        return statistics.mean(rets) / vol
+
+def sortino(rets):
+    """Mean return over the downside deviation. None when there are no losses."""
+    if len(rets) == 0:
+        return None
+    total = 0
+    for r in rets:
+        loss = min(r, 0)
+        total += loss ** 2
+    downside = math.sqrt(total / len(rets))
+    if downside == 0:
+        return None
+    return statistics.mean(rets) / downside
+
+
+
+def max_drawdown(values):
+    """Largest fall from a peak, as a fraction of that peak. 0.0 if it never falls."""
+    peak = values[0]
+    worst = 0.0
+    for v in values:
+        peak = max(peak, v)
+        fall = (peak - v) / peak
+        worst = max(worst, fall)
+    return worst
+
+def win_rate(rets):
+    """Share of positive returns among those that are not 0. None if all are 0."""
+    non_zero = []
+    count = 0
+    for r in rets:
+        if r != 0:
+            non_zero.append(r)
+        if r > 0:
+            count += 1
+    if len(non_zero) == 0:
+        return None
+    return count / len(non_zero)
+    
+
+def trade_count(snapshots, agent_id):
+    """Trades the agent was in, its own and forced buy ins. Each trade counts once."""
+    count = 0
+    for s in snapshots:
+        for t in s.trades + s.liquidations:
+            if t.buyer_id == agent_id or t.seller_id == agent_id:
+                count += 1
+    return count
+
+def agent_metrics(snapshots, agent_id, every=10):
+    """Every measure in one dict. The equity is sampled every `every` steps; the trades
+    are counted in every step."""
+    values = sample(equity(snapshots, agent_id), every)
+    rets = simple_returns(values)
+    return {
+        "profit": profit(values),
+        "profit_pct": profit_pct(values),
+        "volatility": volatility(rets),
+        "sharpe": sharpe(rets),
+        "sortino": sortino(rets),
+        "max_drawdown": max_drawdown(values),
+        "win_rate": win_rate(rets),
+        "trades": trade_count(snapshots, agent_id),
+    }
