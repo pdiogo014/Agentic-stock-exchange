@@ -19,7 +19,7 @@ Work goes in phases. Each one ends with something that runs and a test that says
 | 0 | Repository, environment, README, metrics written down | done (reading the ABIDES and Lopez-Lira papers is still open) |
 | 1 | Matching engine: order book, accounts, tests | done |
 | 2 | Market and noise agents | done |
-| 3 | Rule based agents (momentum, mean reversion, market maker) | next |
+| 3 | Rule based agents (momentum, mean reversion, market maker) | done |
 | 4 | Reinforcement learning agent (PPO) | not started |
 | 5 | Systematic evaluation, then real BTCUSDT data | not started |
 | 6 | LLM agents | not started |
@@ -46,6 +46,27 @@ One asset until phase 5. The site grows a little with each phase.
   - Returns have a negative autocorrelation at lag 1 (-0.25), where real markets are close to 0. The value agents pull the price back.
   - Volatility clusters, but briefly: the autocorrelation of absolute returns is 0.14 at 1 second, 0.07 at 2 seconds and about 0 after 10 seconds. In real markets it decays over hours or days. None of the phase 2 agents reacts to recent moves, so this is expected, and it is a baseline for the agents of phase 3.
   - Mean spread 2.9 ticks, both sides of the book present 99.8 percent of the time.
+- Trading fees (start of phase 3): maker and taker fees in basis points of the trade value, rounded down per trade. The default market charges 1 bp to the taker and nothing to the maker, like a US stock. With fees the stylized facts barely move (kurtosis 3.6, spread 2.9).
+- Rule based agents in `src/agents/` (phase 3). They start with cash and no shares, and never hold more than `max_position` long or short:
+  - `MomentumAgent` compares the mid with the mid `lookback` steps ago and buys or sells at market when the move is larger than `threshold` ticks.
+  - `MeanReversionAgent` keeps the last `window` mids, sells when the z score of the price is above `entry`, buys below `-entry` and closes its position when the z score is back under `exit`. Limit orders one tick inside the spread.
+  - `MarketMakerAgent` keeps a buy and a sell `half_spread` ticks around the mid every step, moved against its inventory by `skew` ticks per unit held.
+- Metrics per agent in `src/analysis/metrics.py`: profit, profit in percent, volatility, Sharpe, Sortino, maximum drawdown, win rate and trade count, from the equity (cash + position x last price) every second. Sharpe and Sortino are per second, not annualised. `trading_equity` leaves out the shares an agent started with, so the noise and value agents are judged on their own trades and not on the move of the price.
+- The mixed market: `default_market(seed, n_momentum=5, n_reversion=5, n_maker=1)` adds the phase 3 agents to the 20 noise and 5 value agents. `tools/run_mixed.py` runs it over many seeds and prints the metrics of each type. Results of 10 seeds of 60 minutes, in `results/maker1/mixed.json` and `results/maker3/mixed.json`. Profit per agent in percent of its starting capital over one hour, on trading equity, mean and deviation over the seeds:
+
+  | Type | 1 market maker | 3 market makers |
+  | --- | --- | --- |
+  | market maker | +1.87 ± 0.04 | +0.78 ± 0.01 |
+  | mean reversion | +0.09 ± 0.01 | +0.03 ± 0.02 |
+  | value | +0.09 ± 0.19 | +0.07 ± 0.19 |
+  | noise | -0.30 ± 0.07 | -0.35 ± 0.09 |
+  | momentum | -0.34 ± 0.05 | -0.16 ± 0.04 |
+
+  - The market maker earns the most, from the spread the noise agents pay. With three of them each earns less (1.87 to 0.78 percent) and together only a little more than one alone: the spread is shared, and it narrows from 2.4 to 2.2 ticks.
+  - Mean reversion wins a little and momentum loses, in every seed. The fundamental has no trend, so moves tend to come back.
+  - Noise agents lose in every seed once their starting shares are left out.
+  - Value agents are not decided: the deviation over seeds is twice the mean. The fundamental moves little in one hour.
+  - With one market maker the price keeps fat tails (excess kurtosis 5.5, up from 3.6). With three the tails go (-0.1) and the price becomes too regular. The base market for the next phases is the one with one market maker.
 
 ## Exchange rules
 
@@ -54,7 +75,8 @@ Close to a real margin account, kept simple. Prices and cash are integers, in ti
 - **Buys only with cash.** A buy is accepted if cash covers it plus the agent's resting buys, counted at their limit prices. A market buy is costed by walking the book.
 - **Short selling with an initial margin.** A sell that would leave the agent short is accepted only if equity (cash + position x price) covers `initial_margin` percent (default 50) of the short's value. The price used is the higher of the order's price and the best bid. For a market sell, only the units that would really trade count.
 - **Maintenance margin and forced buy in.** After every order, an agent that is short and whose equity, at the last trade price, is below `maintenance_margin` percent (default 25) of the short's value is liquidated: its resting orders are cancelled and its short is bought back at market. This repeats while liquidations make trades, since each one can move the price. If the book runs out, the rest is tried after the next order.
-- Long positions are never liquidated. Cash can go negative only through a liquidation. Total cash and total units never change.
+- **Fees.** Each trade pays `taker_fee_bps` (the incoming order) and `maker_fee_bps` (the resting order) in basis points of its value, rounded down. The fees leave the agents' cash and are kept in `exchange.fees`. A buy must also cover the larger of the two fees.
+- Long positions are never liquidated. Cash can go negative only through a liquidation. Total cash plus the fees collected, and total units, never change.
 
 ## Layout
 
@@ -112,3 +134,4 @@ Updated as the project moves.
 - 2026-12-11: repository created with the site and the project layout. Phase 0 closed.
 - 2026-12-15: matching engine done: order book, matching, cancels, accounts, the exchange with cash and margin limits, market orders and forced buy in. Phase 1 closed.
 - 2026-12-18: market, noise and value agents, recorder and stylized facts done. The mid now rounds half ticks to the even price: rounding down made the price drift to zero after about half an hour. Phase 2 closed.
+- 2026-12-19: trading fees, momentum, mean reversion and market maker agents, metrics per agent and type, the mixed market and its results. Phase 3 closed.
