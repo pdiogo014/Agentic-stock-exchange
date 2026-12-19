@@ -33,11 +33,10 @@ class MeanReversionAgent(Agent):
 
     def _reference(self, view: MarketView) -> int:
         """The mid if both sides have orders, else the last price."""
-        if view.best_ask is not None and view.best_bid is not None:
-            mid = view.mid()
-        else: 
-           mid = view.last_price
-        return mid
+        mid = view.mid()
+        if mid is not None:
+            return mid
+        return view.last_price
 
     def act(self, view: MarketView, rng: random.Random) -> list[Action]:
         """Remember the price, then trade against a price far from its average.
