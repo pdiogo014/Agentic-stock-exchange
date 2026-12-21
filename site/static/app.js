@@ -5,9 +5,14 @@
 
 // ---------- settings ----------
 const ASSET_FORMAT = {
-  SIM: { priceDecimals: 2, qtyDecimals: 0, tag: "simulated", market: "Simulated" },
-  BTCUSDT: { priceDecimals: 1, qtyDecimals: 2, tag: "real feed", market: "Real" },
+  SIM: { priceDecimals: 2, qtyDecimals: 0, tag: "simulated", market: "Simulated", groups: [0.01, 0.05, 0.1, 1] },
+  BTCUSDT: { priceDecimals: 2, qtyDecimals: 5, tag: "real feed", market: "Real", groups: [0.01, 0.1, 1, 10] },
 };
+// groups: the price steps the order book can be grouped into, the first is the tick of the market
+// Markets drawn from the real feed (tools/live_server.py), outside ingest(). Their quote, book
+// and candles come only from the live frames, with real UTC times; everything else on the page stays as it was.
+const LIVE_ASSETS = ["BTCUSDT"];
+const isLive = (asset) => LIVE_ASSETS.includes(asset);
 const AGENT_TAGS = { momentum: "MOM", mean_reversion: "MR", market_maker: "MM", noise_1: "N1" };
 // candle size, like on TradingView: the selector changes the bars, not the time window
 const INTERVALS = {
@@ -22,8 +27,18 @@ const BARS_SHOWN = 120; // bars in view after a change of interval; scroll or zo
 const MARKERS_MAX_INTERVAL_MS = 900000; // arrows only on bars small enough to tell them apart
 const VOLUME_UP = "rgba(56, 214, 138, 0.35)";
 const VOLUME_DOWN = "rgba(255, 92, 77, 0.35)";
-const BOOK_LEVELS = 5;
+const BOOK_LEVELS = 10; // rows per side of the order book, after grouping
+const TAPE_SHOWN = 30; // rows in the trade list beside the book
 const TRADES_SHOWN = 12;
+const TRADES_KEPT = 2000; // trades of our agents kept in the page
+const CLOSED_KEPT = 200; // closed trades kept per agent
+// lines drawn over the candles, switched on and off under the chart
+const INDICATORS = {
+  vwap: { label: "VWAP", color: "#ffd84a", width: 2 },
+  ma20: { label: "MA 20", color: "#e879f9", width: 1 },
+  ma50: { label: "MA 50", color: "#7dd3fc", width: 1 },
+};
+const indicatorsOn = { vwap: false, ma20: false, ma50: false, volume: true };
 const AGENT_COLORS = ["#5b8cff", "#ffa133", "#b48cff", "#2ee6c5", "#ff6fa8", "#b6e34a"];
 // a short coloured flash when a number changes, green for up and red for down, so live updates are easy to see
 function tick(node, text, value) {
@@ -85,21 +100,12 @@ function dhms(ms) {
     r: Math.floor(ms % 1000),
   };
 }
-// "30d 06:10:03.400"
-function clock(ms) {
-  const t = dhms(ms);
-  return `${t.d}d ${two(t.h)}:${two(t.m)}:${two(t.s)}.${String(t.r).padStart(3, "0")}`;
-}
-// "30d 06:10:03"
-function stamp(ms) {
-  const t = dhms(ms);
-  return `${t.d}d ${two(t.h)}:${two(t.m)}:${two(t.s)}`;
-}
-// "30d 06:10"
-function shortStamp(ms) {
-  const t = dhms(ms);
-  return `${t.d}d ${two(t.h)}:${two(t.m)}`;
-}
+// Both markets run on real time (UTC). "12-21 13:05:03.400"
+const clock = (ms) => new Date(ms).toISOString().slice(5, 23).replace("T", " ");
+// "12-21 13:05:03"
+const stamp = (ms) => clock(ms).slice(0, 14);
+// "12-21 13:05"
+const shortStamp = (ms) => clock(ms).slice(0, 11);
 // how long something has been running: "30d", "9d 2h", "5h 20m"
 function duration(ms) {
   const t = dhms(ms);
@@ -119,7 +125,7 @@ const otherBot = (trade) => (botOf(trade) === trade.buyer ? trade.seller : trade
 // chart time axis is in whole simulated seconds
 const chartSeconds = (ms) => Math.floor(ms / 1000);
 const axisLabel = (sec) => { const t = dhms(sec * 1000); return `${two(t.h)}:${two(t.m)}`; }; // hh:mm
-const axisDay = (sec) => `d${Math.floor(sec / 86400)}`;
+const realDay = (sec) => new Date(sec * 1000).toISOString().slice(5, 10); // "12-21"
 
 
 // ---------- market panels ----------
@@ -133,27 +139,31 @@ function buildPanel(asset) {
   const f = formatFor(asset);
   const card = el("article", "card market");
   card.dataset.asset = asset;
+  card.hidden = true; // showMarket() shows one market at a time
 
-  // header: name and last price on the left, quote tiles on the right
+  // ticker bar, like on an exchange: name, last price and its change over 24 hours, then the day's numbers
   const head = el("header", "mk-head");
   const id = el("div", "mk-id");
   const nameRow = el("div", "mk-name");
   nameRow.append(el("h2", null, asset));
-  if (f.tag) nameRow.append(el("span", "kind", f.tag.toUpperCase()));
+  const kind = f.tag ? el("span", "kind", f.tag.toUpperCase()) : null;
+  if (kind) nameRow.append(kind);
+  const priceRow = el("div", "mk-price");
   const last = el("div", "mk-last", "--");
-  id.append(nameRow, last);
+  const change = el("div", "mk-change flat", "");
+  priceRow.append(last, change);
+  id.append(nameRow, priceRow);
 
-  const refs = { last };
+  const refs = { last, change, kind };
   const quote = el("dl", "quote");
-  for (const [key, label, cls] of [
-    ["bid", "Best bid", "up"],
-    ["ask", "Best ask", "down"],
-    ["spread", "Spread", ""],
-    ["volTotal", "Volume total", ""],
-    ["volWindow", "Volume window", ""],
+  for (const [key, label] of [
+    ["dayHigh", "24h high"],
+    ["dayLow", "24h low"],
+    ["dayVolume", "24h volume"],
+    ["spread", "Spread"],
   ]) {
     const cell = el("div", "q");
-    refs[key] = el("dd", cls, "--");
+    refs[key] = el("dd", null, "--");
     cell.append(el("dt", null, label), refs[key]);
     if (key === "spread") {
       refs.spreadBps = el("span", "q-sub", "");
@@ -163,36 +173,96 @@ function buildPanel(asset) {
   }
   head.append(id, quote);
 
+  // one tab per market above the screen, with its price and change, like the market list of an exchange
+  const tab = el("button", "tab");
+  tab.type = "button";
+  tab.setAttribute("role", "tab");
+  tab.dataset.asset = asset;
+  const tabTop = el("span", "tab-top");
+  tabTop.append(el("span", "tab-name", asset), el("span", "tab-kind", (f.tag || "").toUpperCase()));
+  refs.tabPrice = el("span", "tab-price", "--");
+  refs.tabChange = el("span", "tab-change flat", "");
+  const tabBottom = el("span", "tab-bottom");
+  tabBottom.append(refs.tabPrice, refs.tabChange);
+  tab.append(tabTop, tabBottom);
+  tab.addEventListener("click", () => showMarket(asset, true));
+  $("market-tabs").append(tab);
+
   refs.legend = el("div", "legend");
 
+  // chart on the left; order book and trade list on the right
   const body = el("div", "mk-body");
   const chartBox = el("div", "chart");
   const tip = el("div", "tip");
   tip.hidden = true;
   chartBox.append(tip);
-  refs.book = el("div", "book");
-  body.append(chartBox, refs.book);
 
-  const foot = el("div", "mk-foot");
+  const side = el("div", "mk-side");
+  const bookHead = el("div", "side-head");
+  const groupPick = el("select", "group-pick");
+  groupPick.setAttribute("aria-label", `${asset} order book price step`);
+  for (const step of f.groups || [10 ** -f.priceDecimals]) {
+    const o = el("option", null, String(step));
+    o.value = String(step);
+    groupPick.append(o);
+  }
+  groupPick.addEventListener("change", () => {
+    panels[asset].group = Number(groupPick.value);
+    if (panels[asset].last) renderBook(asset, panels[asset].last.a);
+  });
+  const groupLabel = el("label", "group-label", "Step");
+  groupLabel.append(groupPick);
+  bookHead.append(el("h3", null, "Order book"), groupLabel);
+  refs.book = el("div", "book");
+  const tapeHead = el("div", "side-head");
+  tapeHead.append(el("h3", null, "Market trades"));
+  refs.tape = el("div", "tape");
+  side.append(bookHead, refs.book, tapeHead, refs.tape);
+  body.append(chartBox, side);
+
   const expand = el("button", "expand");
   expand.type = "button";
   expand.setAttribute("aria-label", `Enlarge ${asset} chart`);
   expand.innerHTML = EXPAND_ICON; // static markup, no data inside
   expand.append(el("span", "expand-label", "Enlarge"));
   expand.addEventListener("click", () => toggleExpand(card));
-  foot.append(expand);
 
   const close = el("button", "mk-close", "Close ✕");
   close.type = "button";
   close.addEventListener("click", collapse);
 
+  // toolbar above the chart: candle size and indicators on the left, trade arrows and enlarge on the right
   const tools = el("div", "mk-tools");
   const rangeSeg = el("div", "seg");
   rangeSeg.setAttribute("role", "group");
   rangeSeg.setAttribute("aria-label", `${asset} candle size`);
-  tools.append(refs.legend, rangeSeg);
+  const indSeg = el("div", "seg toggles");
+  indSeg.setAttribute("role", "group");
+  indSeg.setAttribute("aria-label", `${asset} indicators`);
+  for (const [key, label, color] of [...Object.entries(INDICATORS).map(([k, d]) => [k, d.label, d.color]), ["volume", "Vol", null]]) {
+    const b = el("button", null, "");
+    b.type = "button";
+    b.dataset.ind = key;
+    b.setAttribute("aria-pressed", String(indicatorsOn[key]));
+    if (color) {
+      const swatch = el("span", "swatch");
+      swatch.style.background = color;
+      b.append(swatch);
+    }
+    b.append(document.createTextNode(label));
+    indSeg.append(b);
+  }
+  indSeg.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-ind]");
+    if (b) toggleIndicator(b.dataset.ind);
+  });
+  const toolsLeft = el("div", "tools-group");
+  toolsLeft.append(rangeSeg, indSeg);
+  const toolsRight = el("div", "tools-group");
+  toolsRight.append(refs.legend, expand);
+  tools.append(toolsLeft, toolsRight);
 
-  card.append(head, tools, body, foot, close);
+  card.append(head, tools, body, close);
   $("markets").append(card);
 
   const chart = LightweightCharts.createChart(chartBox, {
@@ -214,10 +284,11 @@ function buildPanel(asset) {
       rightOffset: 6,
       timeVisible: true,
       secondsVisible: false,
-      // the chart reads these times as dates in 1970, so a "day" mark is a new simulation day
-      tickMarkFormatter: (time, type) => (type >= LightweightCharts.TickMarkType.Time ? axisLabel(time) : axisDay(time)),
+      // simulated markets: the chart reads these times as dates in 1970, so a "day" mark is a new simulation day.
+      // live markets: real times, so a "day" mark is a real date (UTC)
+      tickMarkFormatter: (time, type) => (type >= LightweightCharts.TickMarkType.Time ? axisLabel(time) : realDay(time)),
     },
-    localization: { timeFormatter: (sec) => clock(sec * 1000), priceFormatter: (p) => fmt(p, f.priceDecimals) },
+    localization: { timeFormatter: (sec) => realClock(sec * 1000), priceFormatter: (p) => fmt(p, f.priceDecimals) },
   });
   const series = chart.addCandlestickSeries({
     upColor: COLORS.up, downColor: COLORS.down,
@@ -234,6 +305,14 @@ function buildPanel(asset) {
     priceLineVisible: false,
   });
   chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+  volume.applyOptions({ visible: indicatorsOn.volume });
+  const ind = {};
+  for (const [key, d] of Object.entries(INDICATORS)) {
+    ind[key] = chart.addLineSeries({
+      color: d.color, lineWidth: d.width, visible: indicatorsOn[key],
+      priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+    });
+  }
 
   // open, high, low, close of the bar under the cursor, top left like on TradingView
   const ohlc = el("div", "ohlc");
@@ -243,7 +322,9 @@ function buildPanel(asset) {
   emptyNote.hidden = true;
   chartBox.append(emptyNote);
 
-  panels[asset] = { card, chart, series, volume, ohlc, lines: {}, refs, tip, chartBox, emptyNote, markerGroups: [], interval: "1m", needsView: true, needsFull: true, hover: false, markerKey: null, barCount: 0, last: null, lastBar: null };
+  panels[asset] = { card, tab, chart, series, volume, ind, ohlc, refs, tip, chartBox, emptyNote, markerGroups: [], interval: "1m", needsView: true, needsFull: true, hover: false, markerKey: null, barCount: 0, last: null, lastBar: null, lastLine: null, group: Number(groupPick.value), tapeKey: null };
+  // the market seen last time comes back; otherwise the first one
+  if (asset === wantedMarket || !Object.values(panels).some((x) => !x.card.hidden)) showMarket(asset, false);
   buildSeg(rangeSeg, Object.entries(INTERVALS).map(([k, r]) => [k, r.label]), "1m", (key) => {
     panels[asset].interval = key;
     panels[asset].needsView = true;
@@ -260,19 +341,60 @@ function buildPanel(asset) {
   });
 }
 
+// one market on screen at a time; save: remember it for the next visit (only when the person picked it)
+let wantedMarket = (() => { try { return localStorage.getItem("market"); } catch { return null; } })();
+function showMarket(asset, save) {
+  if (save) {
+    wantedMarket = asset;
+    try { localStorage.setItem("market", asset); } catch { /* private mode: not remembered */ }
+  }
+  collapse();
+  for (const [name, p] of Object.entries(panels)) {
+    const on = name === asset;
+    p.card.hidden = !on;
+    p.tab.setAttribute("aria-selected", String(on));
+    if (on) { p.needsView = true; if (p.last) renderChart(name, p.last.a); }
+  }
+}
+
+// the last 24 hours from the one hour candles: the open 24 hours ago, the high, low and volume since, and the change to
+// the last price (on the simulated market, 24 simulated hours)
+function dayStats(asset, last) {
+  const rows = state.history.candles[asset] && state.history.candles[asset]["1h"];
+  if (!rows || !rows.length) return null;
+  const from = rows[rows.length - 1][0] - 23 * 3600000;
+  let i = rows.length - 1;
+  while (i > 0 && rows[i - 1][0] >= from) i--;
+  const day = rows.slice(i);
+  return {
+    open: day[0][1],
+    high: Math.max(last, ...day.map((r) => r[2])),
+    low: Math.min(last, ...day.map((r) => r[3])),
+    volume: day.reduce((sum, r) => sum + r[5], 0),
+    change: last - day[0][1],
+  };
+}
+
 function renderQuote(asset, a) {
   const f = formatFor(asset);
   const r = panels[asset].refs;
   const spread = a.best_ask - a.best_bid;
   const mid = (a.best_ask + a.best_bid) / 2;
   tick(r.last, fmt(a.last, f.priceDecimals), a.last);
-  r.bid.textContent = fmt(a.best_bid, f.priceDecimals);
-  r.ask.textContent = fmt(a.best_ask, f.priceDecimals);
+  r.tabPrice.textContent = fmt(a.last, f.priceDecimals);
   r.spread.textContent = fmt(spread, f.priceDecimals);
   const bps = (spread / mid) * 10000;
   r.spreadBps.textContent = `${fmt(bps, bps < 1 ? 2 : 1)} bps`;
-  r.volTotal.textContent = fmt(a.volume_total, f.qtyDecimals);
-  r.volWindow.textContent = fmt(a.volume_window, f.qtyDecimals);
+  const day = dayStats(asset, a.last);
+  if (!day) return;
+  const pct = (day.change / day.open) * 100;
+  r.change.className = `mk-change ${tone(day.change)}`;
+  r.change.textContent = `${signed(day.change, f.priceDecimals)}  ${signed(pct)}%`;
+  r.tabChange.className = `tab-change ${tone(day.change)}`;
+  r.tabChange.textContent = `${signed(pct)}%`;
+  r.dayHigh.textContent = fmt(day.high, f.priceDecimals);
+  r.dayLow.textContent = fmt(day.low, f.priceDecimals);
+  r.dayVolume.textContent = fmt(day.volume, f.qtyDecimals ? 2 : 0);
 }
 
 // one legend per chart: which trades get arrows, and which colour is which agent
@@ -415,37 +537,169 @@ function toggleExpand(card) {
 
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") collapse(); });
 
+// one side of the book in steps of `step`: asks round up and bids round down, like on an exchange, so a grouped
+// level never shows a better price than the orders in it. The levels arrive best first, and stay in that order.
+function groupLevels(levels, step, roundUp) {
+  const out = new Map();
+  for (const [price, qty] of levels) {
+    const k = roundUp ? Math.ceil(price / step - 1e-9) : Math.floor(price / step + 1e-9);
+    out.set(k, (out.get(k) || 0) + qty);
+  }
+  return [...out].map(([k, qty]) => [k * step, qty]);
+}
+const decimalsOf = (step) => (step >= 1 ? 0 : String(step).split(".")[1].length);
+
+const narrow = matchMedia("(max-width: 900px)"); // the book goes under the chart there, with all its rows
 function renderBook(asset, a) {
   const f = formatFor(asset);
-  const box = panels[asset].refs.book;
-  const asks = a.book.asks.slice(0, BOOK_LEVELS);
-  const bids = a.book.bids.slice(0, BOOK_LEVELS);
-  const biggest = Math.max(...asks.map((l) => l[1]), ...bids.map((l) => l[1]));
-  if (!asks.length && !bids.length) { box.replaceChildren(el("div", "empty-row", "Order book is empty")); return; }
+  const p = panels[asset];
+  const box = p.refs.book;
+  if (!a.book.asks.length && !a.book.bids.length) { box.replaceChildren(el("div", "empty-row", "Order book is empty")); return; }
+  const dec = Math.min(f.priceDecimals, decimalsOf(p.group));
+  // on a short screen fewer rows per side, so the trade list below keeps about 160 px (two rows of 20 px a level,
+  // about 290 px for the titles, the middle line and the list)
+  const side = box.parentElement;
+  const levels = narrow.matches || !side.clientHeight ? BOOK_LEVELS : Math.max(3, Math.min(BOOK_LEVELS, Math.floor((side.clientHeight - 290) / 40)));
 
-  const row = ([price, qty], side) => {
+  // the running total from the best price outwards; the bar behind a row shows it, so the depth reads at a glance
+  const withTotal = (levels) => { let sum = 0; return levels.map(([px, qty]) => [px, qty, (sum += qty)]); };
+  const asks = withTotal(groupLevels(a.book.asks, p.group, true).slice(0, levels));
+  const bids = withTotal(groupLevels(a.book.bids, p.group, false).slice(0, levels));
+  const deepest = Math.max(asks.length ? asks[asks.length - 1][2] : 0, bids.length ? bids[bids.length - 1][2] : 0);
+
+  const row = ([price, qty, total], side) => {
     const r = el("div", `row ${side}`);
-    r.style.setProperty("--w", `${(qty / biggest) * 100}%`);
-    r.append(el("span", "px", fmt(price, f.priceDecimals)), el("span", null, fmt(qty, f.qtyDecimals)));
+    r.style.setProperty("--w", `${(total / deepest) * 100}%`);
+    r.append(el("span", "px", fmt(price, dec)), el("span", null, fmt(qty, f.qtyDecimals)), el("span", "cum", fmt(total, f.qtyDecimals)));
     return r;
   };
+  // both sides get the same number of rows, so the middle line stays put when one side has fewer levels
+  const depth = Math.max(asks.length, bids.length);
+  const pad = (n) => Array.from({ length: depth - n }, () => el("div", "row blank"));
 
   const head = el("div", "row head");
-  head.append(el("span", null, "Price"), el("span", null, "Size"));
+  head.append(el("span", null, "Price"), el("span", null, "Size"), el("span", null, "Total"));
 
-  const spread = el("div", "spread");
-  spread.append(el("span", null, "Spread"), el("span", null, fmt(a.best_ask - a.best_bid, f.priceDecimals)));
+  // the last price in the middle, green or red by the way it last moved, and the spread beside it
+  if (p.prevLast !== undefined && a.last !== p.prevLast) p.lastDir = a.last > p.prevLast ? "up" : "down";
+  p.prevLast = a.last;
+  const mid = el("div", `mid ${p.lastDir || "flat"}`);
+  const arrow = p.lastDir === "up" ? " ↑" : p.lastDir === "down" ? " ↓" : "";
+  mid.append(el("span", "mid-px", fmt(a.last, f.priceDecimals) + arrow), el("span", "mid-spread", `spread ${fmt(a.best_ask - a.best_bid, f.priceDecimals)}`));
 
   box.replaceChildren(
     head,
-    ...[...asks].reverse().map((l) => row(l, "ask")), // best ask sits next to the spread
-    spread,
+    ...pad(asks.length),
+    ...[...asks].reverse().map((l) => row(l, "ask")), // best ask sits next to the middle
+    mid,
     ...bids.map((l) => row(l, "bid")),
+    ...pad(bids.length),
   );
+}
+
+// the trade list beside the book, newest first. Live markets: every trade of the market, from the feed.
+// Simulated market: the trades of our agents, the only ones recorded there. Green is a buy, red a sell (the order that crossed).
+function renderTape(asset, a) {
+  const p = panels[asset];
+  const f = formatFor(asset);
+  let rows;
+  if (a.tape) {
+    rows = a.tape.slice(0, TAPE_SHOWN).map(([t, price, qty, side]) => ({ t, price, qty, side }));
+  } else {
+    if (p.tapeKey === state.tradeVersion) return;
+    p.tapeKey = state.tradeVersion;
+    rows = state.trades.filter((x) => x.asset === asset).sort((x, y) => y.t - x.t).slice(0, TAPE_SHOWN);
+  }
+  const time = (t) => new Date(t).toISOString().slice(11, 19);
+  const head = el("div", "row head");
+  head.append(el("span", null, "Price"), el("span", null, "Size"), el("span", null, "Time"));
+  const list = rows.map((r) => {
+    const d = el("div", "row");
+    d.append(el("span", `px ${r.side === "buy" ? "up" : "down"}`, fmt(r.price, f.priceDecimals)), el("span", null, fmt(r.qty, f.qtyDecimals)), el("span", "tm", time(r.t)));
+    return d;
+  });
+  p.refs.tape.replaceChildren(head, ...(list.length ? list : [el("div", "empty-row", "No trades yet")]));
 }
 
 const toBar = ([t, o, h, l, c]) => ({ time: chartSeconds(t), open: o, high: h, low: l, close: c });
 const toVolume = ([t, o, h, l, c, v]) => ({ time: chartSeconds(t), value: v, color: c >= o ? VOLUME_UP : VOLUME_DOWN });
+
+// session VWAP, as on TradingView: from 00:00 UTC (a new simulated day on the simulated market), the sum of
+// typical price × volume over the sum of volume. Typical price is (high + low + close) / 3.
+function vwapPoints(rows) {
+  const out = [];
+  let day = null;
+  let pv = 0;
+  let vol = 0;
+  for (const [t, , h, l, c, v] of rows) {
+    const d = Math.floor(t / DAY_MS);
+    const fresh = d !== day;
+    if (fresh) { day = d; pv = 0; vol = 0; }
+    pv += ((h + l + c) / 3) * v;
+    vol += v;
+    // no line from the end of one day to the start of the next (a segment takes the colour of the point it starts from)
+    if (fresh && out.length) out[out.length - 1].color = "transparent";
+    out.push({ time: chartSeconds(t), value: vol > 0 ? pv / vol : c });
+  }
+  return out;
+}
+
+// simple moving average of the close over n bars, from the n-th bar on
+function maPoints(rows, n) {
+  const out = [];
+  let sum = 0;
+  for (let i = 0; i < rows.length; i++) {
+    sum += rows[i][4];
+    if (i >= n) sum -= rows[i - n][4];
+    if (i >= n - 1) out.push({ time: chartSeconds(rows[i][0]), value: sum / n });
+  }
+  return out;
+}
+
+const INDICATOR_POINTS = { vwap: vwapPoints, ma20: (rows) => maPoints(rows, 20), ma50: (rows) => maPoints(rows, 50) };
+
+// full: all the points again; otherwise only the points from the bar at fromTime on (the open bar and any new ones)
+function drawIndicators(p, rows, full, fromTime) {
+  for (const [key, make] of Object.entries(INDICATOR_POINTS)) {
+    if (!indicatorsOn[key]) { if (full) p.ind[key].setData([]); continue; }
+    const pts = make(rows);
+    if (full) p.ind[key].setData(pts);
+    else for (const pt of pts) if (pt.time >= fromTime) p.ind[key].update(pt);
+  }
+}
+
+function toggleIndicator(key) {
+  indicatorsOn[key] = !indicatorsOn[key];
+  document.querySelectorAll(`button[data-ind="${key}"]`).forEach((b) => b.setAttribute("aria-pressed", String(indicatorsOn[key])));
+  for (const [asset, p] of Object.entries(panels)) {
+    if (key === "volume") p.volume.applyOptions({ visible: indicatorsOn.volume });
+    else p.ind[key].applyOptions({ visible: indicatorsOn[key] });
+    p.needsFull = true;
+    if (p.last) renderChart(asset, p.last.a);
+  }
+}
+
+// time left in the open bar: "04:12", or "13:04:12" for bars of an hour or more
+function countdown(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const rest = `${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}`;
+  return h ? `${two(h)}:${rest}` : rest;
+}
+
+// the last price on the price axis, in the colour of the open bar, with the time left until the bar closes, as on TradingView
+function updateLastLine(asset) {
+  const p = panels[asset];
+  if (!p.lastBar) return;
+  const color = p.lastBar.close >= p.lastBar.open ? COLORS.up : COLORS.down;
+  const now = Date.now();
+  const title = countdown(p.lastBar.time * 1000 + INTERVALS[p.interval].ms - now);
+  const opts = { price: p.lastBar.close, color, axisLabelColor: color, axisLabelTextColor: "#000000", title };
+  if (p.lastLine) p.lastLine.applyOptions(opts);
+  else p.lastLine = p.series.createPriceLine({ ...opts, lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true });
+}
+// the countdown runs on the clock, between frames too
+setInterval(() => { for (const asset of Object.keys(panels)) updateLastLine(asset); }, 1000);
 
 function renderChart(asset, a) {
   const p = panels[asset];
@@ -454,7 +708,9 @@ function renderChart(asset, a) {
   const rows = (state.history.candles[asset] && state.history.candles[asset][p.interval]) || [];
   p.emptyNote.hidden = rows.length > 0;
 
-  if (p.needsFull || rows.length < p.barCount) {
+  const full = p.needsFull || rows.length < p.barCount;
+  const fromTime = rows.length ? chartSeconds(rows[Math.min(rows.length - 1, Math.max(0, p.barCount - 1))][0]) : 0;
+  if (full) {
     p.series.setData(rows.map(toBar));
     p.volume.setData(rows.map(toVolume));
     p.needsFull = false;
@@ -473,14 +729,8 @@ function renderChart(asset, a) {
   p.lastVolume = rows.length ? rows[rows.length - 1][5] : undefined;
   if (!p.hover) showOhlc(asset, p.lastBar, p.lastVolume);
 
-  // best bid and ask: one line each, moved when the quote moves
-  for (const [key, price, color, title] of [
-    ["bid", a.best_bid, COLORS.up, "bid"],
-    ["ask", a.best_ask, COLORS.down, "ask"],
-  ]) {
-    if (p.lines[key]) p.lines[key].applyOptions({ price });
-    else p.lines[key] = p.series.createPriceLine({ price, color, title, lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true });
-  }
+  drawIndicators(p, rows, full, fromTime);
+  updateLastLine(asset);
 
   // an arrow per trade, on the bar it happened in, coloured by the agent that sent the order
   // (redrawn only when the trades or the bar size change)
@@ -669,7 +919,7 @@ const board = { key: "", refs: {}, subs: {} };
 
 function buildBoard(assets, names) {
   const head = el("tr");
-  head.append(el("th", "num", "#"), el("th", null, "Agent"));
+  head.append(el("th", "num", "#"), el("th", null, "Agent"), el("th", "spark", "Trend"));
   board.subs = {};
   for (const asset of assets) {
     const th = el("th", "num");
@@ -689,7 +939,8 @@ function buildBoard(assets, names) {
     const rank = el("td", "num rank", "");
     const nameCell = el("td");
     nameCell.append(agentName(name));
-    tr.append(rank, nameCell);
+    const spark = el("td", "spark");
+    tr.append(rank, nameCell, spark);
     const cells = {};
     for (const asset of assets) {
       const td = el("td", `num pcell${asset === sortAsset ? " active" : ""}`);
@@ -697,7 +948,7 @@ function buildBoard(assets, names) {
       td.append(cells[asset].p1, cells[asset].p2);
       tr.append(td);
     }
-    board.refs[name] = { tr, rank, cells };
+    board.refs[name] = { tr, rank, cells, spark };
     return tr;
   });
   const thead = el("thead");
@@ -750,10 +1001,46 @@ function renderLeaderboard(frame) {
     }
   });
 
+  // the small profit lines: once a second, or at once when the market or the period changes
+  const sparkKey = `${sortAsset}|${profitWindow}|${board.key}`;
+  const now = performance.now();
+  if (sparkKey !== board.sparkKey || now - (board.sparkAt || 0) > 1000) {
+    board.sparkKey = sparkKey;
+    board.sparkAt = now;
+    for (const row of rows) board.refs[row.name].spark.replaceChildren(...[sparkline(sortAsset, row.name)].filter(Boolean));
+  }
+
   // reorder only when the ranking changed
   const tbody = $("agents-table").tBodies[0];
   const wanted = rows.map((r) => board.refs[r.name].tr);
   if (wanted.some((tr, i) => tr !== tbody.children[i])) tbody.append(...wanted);
+}
+
+// a small profit line of one agent over the chosen period, in the chosen market; green if it ends above where it started
+const SVG_NS = "http://www.w3.org/2000/svg";
+function sparkline(asset, name) {
+  const m = profitHistory[asset];
+  const a = m && m.agents[name];
+  if (!a || !a.points.length) return null;
+  const from = profitWindow === "all" ? a.started : Math.max(a.started, m.now - WINDOWS[profitWindow].ms);
+  const n = 48;
+  const vals = Array.from({ length: n + 1 }, (_, i) => valueAt(a.points, from + ((m.now - from) * i) / n));
+  const lo = Math.min(...vals);
+  const span = Math.max(...vals) - lo || 1;
+  const w = 96;
+  const h = 26;
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.setAttribute("width", String(w));
+  svg.setAttribute("height", String(h));
+  svg.setAttribute("aria-hidden", "true");
+  const line = document.createElementNS(SVG_NS, "polyline");
+  line.setAttribute("points", vals.map((v, i) => `${((i / n) * w).toFixed(1)},${(h - 2 - ((v - lo) / span) * (h - 4)).toFixed(1)}`).join(" "));
+  line.setAttribute("fill", "none");
+  line.setAttribute("stroke", vals[n] >= vals[0] ? COLORS.up : COLORS.down);
+  line.setAttribute("stroke-width", "1.5");
+  svg.append(line);
+  return svg;
 }
 
 // ---------- profit over time chart ----------
@@ -781,7 +1068,7 @@ function buildCurve() {
       tickMarkFormatter: (t, type) => {
         if (profitWindow === "24h" || profitWindow === "1h") return axisLabel(t);
         // ticks inside a day get the day and the hour, so that two ticks never read the same
-        return type >= LightweightCharts.TickMarkType.Time ? `${axisDay(t)} ${axisLabel(t)}` : axisDay(t);
+        return type >= LightweightCharts.TickMarkType.Time ? `${realDay(t)} ${axisLabel(t)}` : realDay(t);
       },
     },
     localization: { timeFormatter: (t) => stamp(t * 1000), priceFormatter: (v) => signed(v, 2) },
@@ -1108,8 +1395,12 @@ function renderTrades(trades) {
   if (tradesDrawn === state.tradeVersion) return;
   tradesDrawn = state.tradeVersion;
   const grid = $("trades");
+  const markets = Object.keys(panels);
+  const traded = markets.filter((asset) => trades.some((t) => t.asset === asset));
+  const none = markets.filter((asset) => !traded.includes(asset));
+  grid.style.setProperty("--cols", String(Math.max(1, traded.length)));
 
-  const tables = Object.keys(panels).map((asset) => {
+  const tables = traded.map((asset) => {
     const all = trades.filter((t) => t.asset === asset).sort((x, y) => y.t - x.t);
     const view = tradesView[asset] || (tradesView[asset] = { start: 0, count: all.length });
     if (view.start > 0) view.start += all.length - view.count;
@@ -1162,13 +1453,14 @@ function renderTrades(trades) {
     box.append(title, list, pager);
     return box;
   });
+  if (none.length) tables.push(el("p", "trades-none", `${none.join(", ")}: no agent trades yet.`));
   grid.replaceChildren(...tables);
 }
 
 // ---------- connection state ----------
-// "static": one fixed frame. "replay": frames from a recording. "live": frames arriving. "stale": a frame is late.
-const CONNECTION = { static: "static frame", replay: "replay", live: "live", stale: "stale", reconnecting: "reconnecting", offline: "offline" };
-let lastFrameAt = null; // set by onFrame; stays null while the page shows a static frame or a replay
+// "live": frames arriving. "stale": a frame is late. "offline": no frame for a while. "reconnecting": no connection yet.
+const CONNECTION = { live: "live", stale: "stale", reconnecting: "reconnecting", offline: "offline" };
+let lastFrameAt = null; // set by onFrame
 
 function setConnection(state, detail) {
   const chip = $("chip-source");
@@ -1206,6 +1498,10 @@ function ingest(frame) {
     if (tr.id !== undefined) state.tradeById.set(tr.id, tr);
     sent.add(tr.asset);
   }
+  // a page left open for days keeps only the last TRADES_KEPT trades
+  if (state.trades.length > TRADES_KEPT) {
+    for (const old of state.trades.splice(0, state.trades.length - TRADES_KEPT)) state.tradeById.delete(old.id);
+  }
   for (const id of frame.closed_ids || []) {
     const tr = state.tradeById.get(id);
     if (tr) tr.status = "closed";
@@ -1217,31 +1513,14 @@ function ingest(frame) {
     if (!info) continue;
     const { agent, ...rest } = ev;
     info.closed_trades.push(rest);
+    if (info.closed_trades.length > CLOSED_KEPT) info.closed_trades.shift();
   }
 
-  // candles: the open bar follows the last price, a new bar starts when the time crosses its boundary
+  // candles of the simulated markets (the live ones grow in onLiveFrame)
+  state.volTotal = state.volTotal || {};
   for (const [asset, x] of Object.entries(frame.assets)) {
-    const bars = state.history.candles[asset];
-    if (!bars) continue;
-    // volume of the market (not only ours): the change in volume_total since the previous frame
-    state.volTotal = state.volTotal || {};
-    const before = state.volTotal[asset];
-    const volume = before === undefined ? 0 : Math.max(0, x.volume_total - before);
-    state.volTotal[asset] = x.volume_total;
-    for (const [key, iv] of Object.entries(INTERVALS)) {
-      const rows = bars[key];
-      const bucket = Math.floor(frame.t / iv.ms) * iv.ms;
-      const last = rows[rows.length - 1];
-      if (last && last[0] === bucket) {
-        last[2] = Math.max(last[2], x.last);
-        last[3] = Math.min(last[3], x.last);
-        last[4] = x.last;
-        last[5] = Math.round((last[5] + volume) * 100) / 100;
-      } else if (!last || bucket > last[0]) {
-        const open = last ? last[4] : x.last;
-        rows.push([bucket, open, Math.max(open, x.last), Math.min(open, x.last), x.last, Math.round(volume * 100) / 100]);
-      }
-    }
+    if (isLive(asset) || !state.history.candles[asset]) continue;
+    addToCandles(state.history.candles[asset], state.volTotal, asset, frame.t, x);
   }
 
   // profit curves: a new point every few seconds, per market and in total. Between two points the last one follows the frame,
@@ -1257,6 +1536,7 @@ function ingest(frame) {
       let total = 0;
       for (const asset of Object.keys(frame.assets)) {
         const p = frame.agents[name].positions[asset];
+        if (!p) continue; // no agents on the live markets yet
         const v = Math.round((p.realized_pnl + p.unrealized_pnl) * 100) / 100;
         total += v;
         const series = profitHistory[asset] && profitHistory[asset].agents[name];
@@ -1270,19 +1550,123 @@ function ingest(frame) {
   }
 }
 
+// The open bar follows the last price, a new bar starts when the time crosses its boundary. The volume of a bar is the
+// volume of the market (not only ours): the change in volume_total since the previous frame, kept in volTotal.
+function addToCandles(bars, volTotal, asset, t, x) {
+  const before = volTotal[asset];
+  const volume = before === undefined ? 0 : Math.max(0, x.volume_total - before);
+  volTotal[asset] = x.volume_total;
+  for (const [key, iv] of Object.entries(INTERVALS)) {
+    const rows = bars[key];
+    const bucket = Math.floor(t / iv.ms) * iv.ms;
+    const last = rows[rows.length - 1];
+    if (last && last[0] === bucket) {
+      last[2] = Math.max(last[2], x.last);
+      last[3] = Math.min(last[3], x.last);
+      last[4] = x.last;
+      last[5] = Math.round((last[5] + volume) * 100000) / 100000;
+    } else if (!last || bucket > last[0]) {
+      const open = last ? last[4] : x.last;
+      rows.push([bucket, open, Math.max(open, x.last), Math.min(open, x.last), x.last, Math.round(volume * 100000) / 100000]);
+    }
+  }
+}
+
+// ---------- live feed ----------
+// Both markets come over a websocket from tools/live_server.py. BTCUSDT (the live market) takes the path below. SIM (the
+// simulated market, with our agents) goes through ingest() and render() like the rest of the page: on connecting, the
+// server sends everything it has of it (onSimInit), then every frame carries both markets.
+// The websocket comes from tools/live_server.py: ws://<this host>:8765 by default, wss://<this host>/ws
+// when the page is on https, or the address in ?feed=. When the connection drops, it tries again after 1, 2, 4 ... up to
+// 30 s. Each connection starts with the past candles (onLiveHistory). Until the first live frame, the quote and the
+// book of a live market stay empty.
+const live = { assets: {}, candles: {}, volTotal: {}, attempt: 0, timer: null };
+const emptyCandles = () => Object.fromEntries(Object.keys(INTERVALS).map((k) => [k, []]));
+
+function liveUrl() {
+  const asked = new URLSearchParams(location.search).get("feed");
+  if (asked) return asked;
+  if (location.protocol === "https:") return `wss://${location.host}/ws`;
+  return `ws://${location.hostname || "localhost"}:8765`;
+}
+
+// the candles of the live markets live here, so a new init of the simulated market does not wipe them
+function attachLiveCandles() {
+  for (const asset of LIVE_ASSETS) {
+    live.candles[asset] = live.candles[asset] || emptyCandles();
+    state.history.candles[asset] = live.candles[asset];
+  }
+}
+
+function setLiveState(text) {
+  for (const asset of Object.keys(panels)) {
+    const kind = panels[asset] && panels[asset].refs.kind;
+    if (kind) kind.textContent = `${formatFor(asset).tag.toUpperCase()} · ${text}`;
+    if (panels[asset]) panels[asset].tab.classList.toggle("is-live", text === "live");
+  }
+}
+
+// the past candles from Binance, sent once when the page connects: they replace what the page had, and the live frames
+// carry on from the last of them
+function onLiveHistory(message) {
+  const asset = message.asset;
+  if (!isLive(asset)) return;
+  attachLiveCandles();
+  for (const key of Object.keys(INTERVALS)) live.candles[asset][key] = message.candles[key] || [];
+  delete live.volTotal[asset];
+  const p = panels[asset];
+  if (p) { p.needsFull = true; p.needsView = true; if (p.last) renderChart(asset, p.last.a); }
+}
+
+// the live markets keep their own quote and candles; render() draws them with the rest
+function onLiveFrame(frame) {
+  attachLiveCandles(); // the first frame can come before the past candles
+  for (const [asset, x] of Object.entries(frame.assets)) {
+    if (!isLive(asset)) continue;
+    live.assets[asset] = x;
+    addToCandles(live.candles[asset], live.volTotal, asset, frame.t, x);
+  }
+  live.lastAt = performance.now();
+  setLiveState("live");
+}
+
+function connectLive() {
+  const ws = new WebSocket(liveUrl());
+  ws.onopen = () => { live.attempt = 0; };
+  ws.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.type === "history") onLiveHistory(message);
+    else if (message.type === "init") onSimInit(message);
+    else {
+      onLiveFrame(message);
+      if (sim.ready) onFrame(message);
+      else if (sim.init && message.assets.SIM) setUp(message);
+      else renderLiveOnly(message);
+    }
+  };
+  ws.onclose = () => {
+    const wait = Math.min(30000, 1000 * 2 ** live.attempt);
+    live.attempt += 1;
+    setLiveState(`offline, again in ${wait / 1000} s`);
+    setTimeout(connectLive, wait);
+  };
+}
+
 // ---------- put it together ----------
 let lastCurveDraw = -Infinity;
 
 function render(frame) {
   lastFrame = frame;
   Object.keys(frame.agents).forEach(colorFor); // same colour for an agent everywhere
-  $("chip-time").textContent = `sim time ${clock(frame.t)}`;
-  $("chip-real").textContent = frame.real_t ? `real time ${realClock(frame.real_t)}` : "real time --";
+  $("chip-time").textContent = realClock(frame.t);
 
-  for (const [asset, a] of Object.entries(frame.assets)) {
+  for (const [asset, frameAsset] of Object.entries(frame.assets)) {
     if (!panels[asset]) buildPanel(asset);
+    const a = isLive(asset) ? live.assets[asset] : frameAsset;
+    if (!a) continue; // a live market before its first frame
     renderQuote(asset, a);
     renderBook(asset, a);
+    renderTape(asset, a);
     renderChart(asset, a);
   }
   renderLegend(Object.keys(frame.agents));
@@ -1295,107 +1679,6 @@ function render(frame) {
   }
   renderDetail(frame);
   renderTrades(state.trades);
-}
-
-// ---------- replay ----------
-// Plays a recording of frames at its own speed. The frames have the format the server will send,
-// so ingest() and render() do not know where they come from.
-const SPEEDS = { 1: "1×", 10: "10×", 60: "60×" };
-const replay = { data: null, baseline: null, idx: 0, pos: 0, playing: false, speed: 1, lastTs: 0, lastRender: 0, ui: {} };
-
-function resetToStart() {
-  const b = structuredClone(replay.baseline);
-  state = { history: b.history, trades: b.trades, tradeById: new Map(b.trades.filter((t) => t.id !== undefined).map((t) => [t.id, t])), tradeVersion: 1,
-    volTotal: Object.fromEntries(Object.entries(replay.data.frames[0].assets).map(([a, x]) => [a, x.volume_total])) };
-  profitHistory = b.profit;
-  agentInfo = b.info;
-  lastProfitPoint = -Infinity;
-  tradesDrawn = -1;
-  for (const p of Object.values(panels)) { p.needsFull = true; p.needsView = true; p.markerKey = null; }
-  replay.idx = 0;
-  replay.pos = 0;
-}
-
-function seek(index) {
-  if (index < replay.idx) resetToStart();
-  for (let i = replay.idx + 1; i <= index; i++) ingest(replay.data.frames[i]);
-  replay.idx = index;
-  replay.pos = index;
-  lastCurveDraw = -Infinity;
-  render(replay.data.frames[index]);
-  updateReplayUi();
-}
-
-function replayTick(ts) {
-  if (!replay.playing) return;
-  const frames = replay.data.frames;
-  const elapsed = ts - replay.lastTs;
-  replay.lastTs = ts;
-  replay.pos = Math.min(frames.length - 1, replay.pos + (elapsed / 1000) * replay.data.fps * replay.speed);
-  const target = Math.floor(replay.pos);
-  if (target > replay.idx) {
-    for (let i = replay.idx + 1; i <= target; i++) ingest(frames[i]);
-    replay.idx = target;
-    // five redraws a second at most, whatever the speed
-    if (ts - replay.lastRender >= 190 || target === frames.length - 1) {
-      replay.lastRender = ts;
-      render(frames[target]);
-      updateReplayUi();
-    }
-  }
-  if (replay.idx >= frames.length - 1) { setPlaying(false); return; }
-  requestAnimationFrame(replayTick);
-}
-
-function setPlaying(on) {
-  replay.playing = on;
-  if (on && replay.idx >= replay.data.frames.length - 1) resetToStart();
-  if (on) { replay.lastTs = performance.now(); replay.lastRender = 0; requestAnimationFrame(replayTick); }
-  updateReplayUi();
-}
-
-function fmtReplayTime(frameIndex) {
-  const s = Math.floor(frameIndex / replay.data.fps);
-  return `${Math.floor(s / 60)}:${two(s % 60)}`;
-}
-
-function updateReplayUi() {
-  const u = replay.ui;
-  if (!u.play) return;
-  const end = replay.idx >= replay.data.frames.length - 1;
-  u.play.textContent = replay.playing ? "Pause" : end ? "Replay" : "Play";
-  u.slider.value = String(replay.idx);
-  u.time.textContent = `${fmtReplayTime(replay.idx)} / ${fmtReplayTime(replay.data.frames.length - 1)}`;
-  u.speed.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.key) === replay.speed)));
-  setConnection("replay", replay.playing ? `playing ${SPEEDS[replay.speed]}` : end ? "ended" : "paused");
-}
-
-function buildReplayBar() {
-  const bar = $("replay");
-  const play = el("button", "play", "Play");
-  play.type = "button";
-  play.addEventListener("click", () => setPlaying(!replay.playing));
-
-  const speed = el("div", "seg");
-  speed.setAttribute("role", "group");
-  speed.setAttribute("aria-label", "Replay speed");
-  buildSeg(speed, Object.entries(SPEEDS).map(([k, label]) => [k, label]), String(replay.speed), (key) => {
-    replay.speed = Number(key);
-    updateReplayUi();
-  });
-
-  const slider = el("input");
-  slider.type = "range";
-  slider.min = "0";
-  slider.max = String(replay.data.frames.length - 1);
-  slider.value = "0";
-  slider.setAttribute("aria-label", "Replay position");
-  slider.addEventListener("input", () => seek(Number(slider.value)));
-
-  const time = el("span", "replay-time", "");
-  bar.append(el("span", "replay-label", "Replay"), play, speed, slider, time);
-  bar.hidden = false;
-  replay.ui = { play, speed, slider, time };
 }
 
 async function getJSON(path) {
@@ -1457,47 +1740,64 @@ function buildIntros(frame) {
   aBox.hidden = false;
 }
 
+// the introductions sit behind the About button, so the page opens on the markets
+$("about-btn").addEventListener("click", () => {
+  const box = $("about");
+  box.hidden = !box.hidden;
+  $("about-btn").setAttribute("aria-expanded", String(!box.hidden));
+});
+
+// everything the server has of the simulated market, sent when the page connects (again after a reconnect)
+const sim = { init: null, ready: false };
+function onSimInit(message) {
+  sim.init = message;
+  agentInfo = message.info;
+  profitHistory = message.profit;
+  addTotal(profitHistory);
+  const history = { candles: { [message.asset]: message.candles }, recent_trades: message.recent_trades };
+  state = { history, trades: [...message.recent_trades], tradeById: new Map(message.recent_trades.map((t) => [t.id, t])), tradeVersion: state.tradeVersion + 1 };
+  attachLiveCandles();
+  lastProfitPoint = -Infinity;
+  tradesDrawn = -1;
+  for (const p of Object.values(panels)) { p.needsFull = true; p.needsView = true; p.markerKey = null; p.tapeKey = null; }
+}
+
+// until the simulated market is ready (a new one first runs its past on the server), only the real market is drawn
+function renderLiveOnly(frame) {
+  for (const asset of Object.keys(frame.assets)) {
+    if (!isLive(asset)) continue;
+    if (!panels[asset]) buildPanel(asset);
+    const a = live.assets[asset];
+    renderQuote(asset, a);
+    renderBook(asset, a);
+    renderTape(asset, a);
+    renderChart(asset, a);
+  }
+  $("chip-time").textContent = realClock(frame.t);
+  setConnection("live", "simulated market still starting");
+}
+
+// the first frame after the first init builds the parts of the page that need to know the agents
+function setUp(frame) {
+  if (!sim.init) return;
+  lastFrame = frame;
+  buildIntros(frame);
+  buildControls(frame);
+  buildCurve();
+  wireLeaderboard();
+  sim.ready = true;
+  onFrame(frame);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(applyChartFont);
+}
+
 async function start() {
   try {
-    getJSON("fixtures/experiment_example.json").then((x) => { experiment = x; }, () => {});
-    const [frame, history, info, profit] = await Promise.all([
-      getJSON("fixtures/frame_example.json"),
-      getJSON("fixtures/history_example.json"),
-      getJSON("fixtures/agents_example.json"),
-      getJSON("fixtures/profit_history_example.json"),
-    ]);
-    agentInfo = info;
-    profitHistory = profit;
-    addTotal(profitHistory);
-    lastFrame = frame;
-    state = { history, trades: [...history.recent_trades, ...frame.trades], tradeById: new Map(), tradeVersion: 1 };
-    await Promise.resolve(); // the experiment file is usually here by now
-    buildIntros(frame);
-    buildControls(frame);
-    buildCurve();
-    wireLeaderboard();
-    render(frame);
-    setConnection("static");
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(applyChartFont);
-
-    // a recording next to the static frame: play it. Without one the page stays on the static frame.
-    try {
-      replay.data = await getJSON("fixtures/replay_example.json");
-    } catch (err) {
-      return;
-    }
-    replay.baseline = { history: structuredClone(history), trades: structuredClone(replay.data.init.recent_trades), profit: structuredClone(profitHistory), info: structuredClone(agentInfo) };
-    buildReplayBar();
-    resetToStart();
-    seek(0);
-    if (!new URLSearchParams(location.search).has("paused")) setPlaying(true);
+    experiment = await getJSON("fixtures/experiment_example.json");
   } catch (err) {
-    const box = $("error");
-    box.hidden = false;
-    box.textContent =
-      `Could not load the example data (${err.message}). ` +
-      `Open this page through a local server, for example: python3 -m http.server`;
+    experiment = null; // titles from the page, intros from the data
   }
+  setConnection("reconnecting", "connecting to the markets");
+  connectLive();
 }
 
 start();

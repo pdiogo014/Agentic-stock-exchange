@@ -31,7 +31,8 @@ class FeedState:
     """What the feed knows: the last book, when it arrived, and the last trades."""
 
     def __init__(self, writer=None, keep_trades=1000):
-        """writer, if given, gets every book. Counters: messages (all) and errors (broken)."""
+        """writer, if given, gets every book. Counters: messages (all), errors (broken),
+        and volume (units traded since the start)."""
         self.writer = writer
         self.keep_trades = keep_trades
         self.book = None
@@ -39,6 +40,7 @@ class FeedState:
         self.trades = []
         self.messages = 0
         self.errors = 0
+        self.volume = 0
 
     def handle(self, raw, now_ms):
         """Handle one message. Returns "depth", "trade", or None for other or broken
@@ -59,6 +61,7 @@ class FeedState:
                 self.writer.write(now_ms, value)
         else:
             self.trades.append(value)
+            self.volume += value.quantity
             if len(self.trades) > self.keep_trades:
                 del self.trades[: -self.keep_trades]
         return kind

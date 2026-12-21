@@ -137,7 +137,7 @@ h1 {
 .card.expanded .mk-close { display: inline-flex; }
 .card.expanded .mk-foot { display: none; }
 .card.expanded .mk-head { padding-right: 110px; }
-.card.expanded .mk-body { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) 250px; grid-template-rows: minmax(0, 1fr); }
+.card.expanded .mk-body { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); }
 .card.expanded .chart { height: 100%; min-height: 260px; }
 @media (max-width: 720px) {
   .card.expanded { top: 2vh; bottom: 2vh; left: 2vw; right: 2vw; }
@@ -463,3 +463,108 @@ td.num.muted { color: var(--muted); }
 .legend button.key:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
 .legend button.mode { padding: 3px 8px; border: 1px solid var(--hair); }
 .legend button.mode[aria-pressed="true"] { background: var(--ink); color: #000; border-color: var(--ink); }
+
+/* ---- trading screen: one market at a time, chart beside the order book and the trade list ---- */
+.about-btn {
+  font-family: var(--font-sans); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--ink); background: transparent; border: 1px solid var(--muted); padding: 4px 12px; cursor: pointer; border-radius: 0;
+}
+.about-btn:hover, .about-btn[aria-expanded="true"] { background: var(--ink); color: #000; border-color: var(--ink); }
+.about-btn:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
+.about-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 28px; padding: 18px; background: var(--panel); border: 1px solid var(--hair); }
+.about-panel[hidden] { display: none; }
+.about-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-2); padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--hair); }
+.about-panel .intro .about-markets { grid-template-columns: minmax(0, 1fr); }
+.about-panel .intro .about-agents { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) { .about-panel { grid-template-columns: minmax(0, 1fr); } }
+
+/* market tabs, like the market list of an exchange */
+.market-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--hair); margin-bottom: -20px; overflow-x: auto; }
+.tab {
+  display: flex; flex-direction: column; gap: 4px; min-width: 190px; padding: 10px 16px 11px; text-align: left; cursor: pointer;
+  color: var(--ink-2); background: transparent; border: 0; border-top: 2px solid transparent; border-radius: 0; font: inherit;
+}
+.tab:hover { background: var(--panel); color: var(--ink); }
+.tab[aria-selected="true"] { background: var(--panel); color: var(--ink); border-top-color: var(--hl); }
+.tab:focus-visible { outline: 2px solid var(--hl); outline-offset: -2px; }
+.tab-top, .tab-bottom { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.tab-name { font-weight: 700; letter-spacing: 0.1em; font-size: 12px; }
+.tab-kind { display: inline-flex; align-items: center; gap: 5px; font-size: 9.5px; font-weight: 600; letter-spacing: 0.08em; color: var(--muted); }
+.tab.is-live .tab-kind::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--up); box-shadow: 0 0 6px var(--up); }
+.tab-price { font-family: var(--font-mono); font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.tab-change { font-family: var(--font-mono); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.market[hidden] { display: none; }
+.market { border-top: 0; }
+
+/* ticker bar */
+.mk-head { align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--hair); }
+.mk-price { display: flex; align-items: baseline; gap: 12px; }
+.mk-change { font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; white-space: pre; }
+.mk-tools { gap: 8px 12px; }
+.tools-group { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.mk-tools .legend { margin: 0; }
+.seg.toggles button { display: inline-flex; align-items: center; gap: 6px; }
+.seg.toggles button[aria-pressed="true"] { background: var(--wash); color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+.seg.toggles button[aria-pressed="false"] { color: var(--muted); }
+.swatch { width: 10px; height: 2px; display: inline-block; }
+.card.expanded .expand { display: none; }
+
+/* chart beside the book and the trades */
+.mk-body { grid-template-columns: minmax(0, 1fr) 300px; gap: 0; border: 1px solid var(--hair); }
+.chart { height: clamp(460px, calc(100vh - 290px), 780px); }
+.mk-side { display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--hair); background: #070706; }
+.side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--hair); }
+.side-head h3 { font-size: 10px; font-weight: 700; color: var(--ink-2); letter-spacing: 0.1em; }
+.side-head + .tape, .book + .side-head { border-top: 1px solid var(--hair); }
+.group-label { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.group-pick { font-family: var(--font-mono); font-size: 11px; color: var(--ink); background: var(--panel); border: 1px solid var(--hair); padding: 2px 4px; border-radius: 0; }
+@media (max-width: 900px) {
+  .mk-body { grid-template-columns: minmax(0, 1fr); }
+  .mk-side { border-left: 0; border-top: 1px solid var(--hair); }
+}
+
+/* order book: price, size and running total; the bar is the running total */
+.book { padding: 4px 0; font-size: 11px; }
+.book .row, .tape .row { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 6px; align-items: center; height: 20px; padding: 0 10px; }
+.book .row > span:not(:first-child), .tape .row > span:not(:first-child) { text-align: right; }
+.book .row::before { top: 1px; bottom: 1px; }
+.book .ask::before { background: rgba(255, 92, 77, 0.14); }
+.book .bid::before { background: rgba(56, 214, 138, 0.14); }
+.book .cum { color: var(--muted); }
+.book .head, .tape .head { border-bottom: 0; margin: 0; padding-bottom: 0; color: var(--muted); font-family: var(--font-sans); font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.08em; }
+.book .mid { display: flex; align-items: baseline; justify-content: space-between; padding: 7px 10px; margin: 3px 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
+.mid-px { font-family: var(--font-mono); font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.mid.up .mid-px { color: var(--up); }
+.mid.down .mid-px { color: var(--down); }
+.mid-spread { font-size: 10.5px; color: var(--muted); }
+
+/* trade list */
+.tape { flex: 1; min-height: 160px; max-height: 360px; overflow-y: auto; padding: 4px 0; font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tape .tm { color: var(--muted); }
+.tape .empty-row { padding: 10px; }
+.card.expanded .mk-side { overflow-y: auto; }
+.card.expanded .tape { max-height: none; }
+
+/* recent agent trades: one column per market that has trades */
+.trades-grid { grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); }
+.trades li { grid-template-columns: 118px minmax(150px, 1.3fr) 44px minmax(104px, 1.2fr) 62px; }
+.tr-bot { min-width: 0; overflow: hidden; }
+.tr-bot .agent-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.trades-none { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 12px; }
+
+/* leaderboard: the small profit line */
+.board td.spark, .board th.spark { width: 110px; padding-top: 4px; padding-bottom: 4px; }
+.board td.spark svg { display: block; }
+.mk-side .book { align-self: stretch; }
+
+/* the chart sets the height of the trading screen; the book and the trade list fit in it, and the list scrolls */
+.mk-body { height: clamp(460px, calc(100vh - 290px), 780px); grid-template-rows: minmax(0, 1fr); }
+.mk-body .chart { height: 100%; }
+.mk-side { min-height: 0; overflow: hidden; }
+.mk-side .tape { flex: 1; min-height: 0; max-height: none; }
+.card.expanded .mk-body { height: auto; }
+@media (max-width: 900px) {
+  .mk-body { height: auto; grid-template-rows: auto; }
+  .mk-body .chart { height: 460px; }
+  .mk-side .tape { max-height: 360px; }
+}
