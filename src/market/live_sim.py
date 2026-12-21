@@ -104,7 +104,7 @@ class Book:
         self.peak = 0
         self.trip_pnl = 0.0
         self.closed = 0
-        self.open_ids = []  # ids of the fills that opened or added to the position
+        self.open_ids = set()  # ids of the fills that opened or added to the position (a set: looked up on every trade)
 
     def fill(self, side, qty, price, t, trade_id):
         """Apply one fill. Returns the closed trade when this fill ends a round trip
@@ -119,7 +119,7 @@ class Book:
                 self.entry = (abs(before) * self.entry + qty * price) / abs(after)
                 self.peak = max(self.peak, abs(after))
             self.qty = after
-            self.open_ids.append(trade_id)
+            self.open_ids.add(trade_id)
             return None
         closing = min(abs(before), qty)
         self.trip_pnl += closing * (price - self.entry) * (1 if before > 0 else -1)
@@ -134,9 +134,9 @@ class Book:
         self.closed += 1
         if after != 0:  # flipped: the rest opens a new trip at this price
             self.entry, self.opened, self.peak, self.trip_pnl = price, t, abs(after), 0.0
-            self.open_ids = [trade_id]
+            self.open_ids = {trade_id}
         else:
-            self.open_ids = []
+            self.open_ids = set()
         return done
 
     def unrealized(self, mark):
@@ -389,4 +389,7 @@ class LiveMarket:
         if not path.exists():
             return None
         with path.open("rb") as f:
-            return pickle.load(f)
+            market = pickle.load(f)
+        for book in market.books.values():  # files saved before open_ids became a set
+            book.open_ids = set(book.open_ids)
+        return market

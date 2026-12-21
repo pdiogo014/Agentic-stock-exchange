@@ -85,7 +85,7 @@ def test_fill_opens_and_adds_at_the_average_price():
     assert b.fill("buy", 30, 104.0, 2, 2) is None
     assert b.qty == 40
     assert b.entry == pytest.approx(103.0)
-    assert b.open_ids == [1, 2]
+    assert b.open_ids == {1, 2}
 
 
 def test_partial_close_closes_no_trade():
@@ -103,7 +103,7 @@ def test_close_returns_the_round_trip():
     assert done == {"side": "short", "qty": 20, "entry_t": 1, "entry_price": 101.0, "exit_t": 5, "exit_price": 99.0, "pnl": 40.0}
     assert b.qty == 0
     assert b.closed == 1
-    assert b.open_ids == []
+    assert b.open_ids == set()
 
 
 def test_flip_closes_and_opens_the_rest():
@@ -113,7 +113,7 @@ def test_flip_closes_and_opens_the_rest():
     assert done["pnl"] == 30.0
     assert b.qty == -5
     assert b.entry == 103.0
-    assert b.open_ids == [2]
+    assert b.open_ids == {2}
 
 
 # Frames
@@ -254,3 +254,13 @@ def test_warm_up_reports_once_per_simulated_hour():
     seen = []
     m.warm_up(START + 3_600_000, report=seen.append)
     assert seen == [START, START + 3_600_000]
+
+
+def test_load_turns_old_open_id_lists_into_sets(tmp_path):
+    m = LiveMarket(seed=1, start_ms=START)
+    m.advance(START + 30_000)
+    for book in m.books.values():
+        book.open_ids = sorted(book.open_ids)  # as files saved by the first version
+    m.save(tmp_path / "s.pkl")
+    back = LiveMarket.load(tmp_path / "s.pkl")
+    assert all(isinstance(b.open_ids, set) for b in back.books.values())
