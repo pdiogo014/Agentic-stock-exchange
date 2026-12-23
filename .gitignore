@@ -11,3 +11,6 @@ results/raw/
 CLAUDE.local.md
 # recorded market data (order book files), kept on the server
 data/
+# written on the server by the strategy program
+site/static/strategy/live.*
+site/static/strategy/prices.*
