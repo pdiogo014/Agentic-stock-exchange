@@ -40,14 +40,18 @@ const INDICATORS = {
 };
 const indicatorsOn = { vwap: false, ma20: false, ma50: false, volume: true };
 const AGENT_COLORS = ["#5b8cff", "#ffa133", "#b48cff", "#2ee6c5", "#ff6fa8", "#b6e34a"];
-// a short coloured flash when a number changes, green for up and red for down, so live updates are easy to see
+// a short coloured flash when a number changes, green for up and red for down, so live updates are easy to see.
+// One flash per number at a time, and none in a tab nobody sees: there the browser never ends them, so they pile up for
+// hours and freeze the page when the tab is opened again.
 function tick(node, text, value) {
   const changed = node.textContent !== text;
   node.textContent = text;
   if (!changed || node._v === undefined || value === node._v) { node._v = value; return; }
   const color = value > node._v ? "56,214,138" : "255,92,77";
   node._v = value;
-  if (node.animate) node.animate([{ backgroundColor: `rgba(${color},0.45)` }, { backgroundColor: `rgba(${color},0)` }], { duration: 700, easing: "ease-out" });
+  if (!node.animate || document.hidden) return;
+  if (node._flash) node._flash.cancel();
+  node._flash = node.animate([{ backgroundColor: `rgba(${color},0.45)` }, { backgroundColor: `rgba(${color},0)` }], { duration: 700, easing: "ease-out" });
 }
 
 const COLORS = {
@@ -1474,11 +1478,16 @@ function setConnection(state, detail) {
 // the future websocket handler calls this for every frame
 function onFrame(frame) {
   ingest(frame);
-  render(frame);
+  lastFrame = frame;
+  if (!document.hidden) render(frame); // a hidden tab keeps the data up to date and draws it when it is opened again
   lastFrameAt = performance.now();
   const lag = frame.server_t ? Date.now() - frame.server_t : null;
   setConnection("live", lag !== null && lag >= 0 ? `${Math.round(lag)} ms` : "");
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && sim.ready && lastFrame) render(lastFrame);
+});
 
 // no frame for a while: say so instead of quietly showing old numbers
 setInterval(() => {
@@ -1491,7 +1500,7 @@ setInterval(() => {
 // ---------- what a frame changes ----------
 // Candles, trades, closed trades and profit points all grow from the frames. ingest() is cheap, so it runs for every frame
 // even when the screen only redraws five times a second.
-const PROFIT_POINT_MS = 5000;
+const PROFIT_POINT_MS = 60000; // as the server does, so a page left open for days does not get slower
 let lastProfitPoint = -Infinity;
 
 function ingest(frame) {
@@ -1526,7 +1535,7 @@ function ingest(frame) {
     addToCandles(state.history.candles[asset], state.volTotal, asset, frame.t, x);
   }
 
-  // profit curves: a new point every few seconds, per market and in total. Between two points the last one follows the frame,
+  // profit curves: a new point every minute, per market and in total. Between two points the last one follows the frame,
   // so the leaderboard and the curves always agree with the frame in view.
   if (profitHistory.TOTAL) {
     const commit = frame.t - lastProfitPoint >= PROFIT_POINT_MS;
@@ -1676,7 +1685,7 @@ function render(frame) {
   renderLeaderboard(frame);
   renderCurveLegend(frame);
   const now = performance.now();
-  if (now - lastCurveDraw > 1000) { // the profit curves get a new point every few seconds
+  if (now - lastCurveDraw > 1000) { // the last point of the profit curves follows the frame
     lastCurveDraw = now;
     renderCurve(frame);
   }
