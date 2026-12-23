@@ -14,7 +14,8 @@ once, SIM appears on the pages when its past is done.
 Our four agents also paper trade the real BTCUSDT market (src/paper/live.py): one step every
 100 ms, on the last real book and the new real trades. Nothing reaches Binance. They start
 when the first book arrives, are saved to --paper-state every minute and when the server
-stops, and carry on from there. Each minute the log shows their equity in dollars.
+stops, and carry on from there. Each minute the log shows their equity in dollars. The site
+shows them next to SIM: each agent has a position, trades and a profit curve in both markets.
 
 Then serve the site (cd site/static && python3 -m http.server 8000) and open
 http://localhost:8000. Each page first gets the past candles of BTCUSDT and everything of SIM
@@ -39,7 +40,7 @@ from src.feed.klines import history_message
 from src.feed.live_frame import FrameMaker
 from src.feed.stream import FeedState, now_ms, run, stream_url
 from src.market.live_sim import LiveMarket
-from src.paper.live import PaperMarket, mid
+from src.paper.live import PaperMarket, add_to_frame, add_to_init, mid
 
 log = logging.getLogger("live_server")
 
@@ -66,10 +67,13 @@ async def keep_history(symbol, history, every, clients):
         await asyncio.sleep(every)
 
 
-def make_frame(state, maker, market, now):
+def make_frame(state, maker, market, now, paper=None):
     """One frame with both markets: the real one (once its first book has arrived) and
-    the simulated one, with our agents and their new trades (once it is ready)."""
+    the simulated one, with our agents and their new trades (once it is ready). Our
+    agents' paper trades on the real market go in too; they are taken from the paper
+    market at every frame, so they do not pile up while the simulated market starts."""
     frame = maker.frame(state, now) or {"t": now, "real_t": now, "server_t": now, "assets": {}, "agents": {}, "trades": []}
+    paper_parts = paper.frame_parts() if paper is not None else None
     if market is None:
         return frame
     parts = market.frame_parts()
@@ -80,26 +84,35 @@ def make_frame(state, maker, market, now):
         frame["closed_ids"] = parts["closed_ids"]
     if parts["closed_trades"]:
         frame["closed_trades"] = parts["closed_trades"]
+    if paper_parts is not None:
+        add_to_frame(frame, paper_parts)
     return frame
 
 
-async def send_frames(state, maker, sim, clients, every):
+def init_message(market, paper):
+    """Everything a page needs when it connects: the simulated market and the paper market."""
+    return add_to_init(market.init_message(), paper)
+
+
+async def send_frames(state, maker, sim, paper, clients, every):
     """Every `every` seconds, run the simulated market up to now, make a frame and send it
     to every open page. The frame is made even with no page open, so the new trades do
-    not pile up. When the simulated market becomes ready, every open page first gets
-    everything of it (the pages that connect later get it in page())."""
-    announced = sim["market"] is not None
+    not pile up. When the simulated market becomes ready, and again when a new paper
+    market starts, every open page first gets everything (the pages that connect later
+    get it in page())."""
+    announced = (sim["market"] is not None, paper["market"] is not None)
     while True:
         await asyncio.sleep(every)
         now = now_ms()
         market = sim["market"]
         if market is not None:
-            if not announced:
-                announced = True
+            ready = (True, paper["market"] is not None)
+            if ready != announced:
+                announced = ready
                 if clients:
-                    broadcast(clients, json.dumps(market.init_message()))
+                    broadcast(clients, json.dumps(init_message(market, paper["market"])))
             market.advance(now)
-        frame = make_frame(state, maker, market, now)
+        frame = make_frame(state, maker, market, now, paper["market"])
         if clients:
             broadcast(clients, json.dumps(frame))
 
@@ -177,7 +190,7 @@ async def serve_live(symbol, host, port, every, state_path, seed, warm_up_days, 
             if history["text"] is not None:
                 await ws.send(history["text"])
             if sim["market"] is not None:
-                await ws.send(json.dumps(sim["market"].init_message()))
+                await ws.send(json.dumps(init_message(sim["market"], paper["market"])))
         except Exception as error:  # noqa: BLE001, the page left while we were sending
             log.info("page left early: %r", error)
             return
@@ -194,7 +207,7 @@ async def serve_live(symbol, host, port, every, state_path, seed, warm_up_days, 
             log.info("frames on ws://%s:%d", host, port)
             await asyncio.gather(
                 run(state, url=stream_url(symbol)),
-                send_frames(state, maker, sim, clients, every),
+                send_frames(state, maker, sim, paper, clients, every),
                 keep_history(symbol, history, HISTORY_EVERY, clients),
                 keep_saving(sim, state_path, SAVE_EVERY),
                 keep_paper(state, paper, paper_path, PAPER_EVERY),

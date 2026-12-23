@@ -46,7 +46,7 @@ def test_units_are_never_below_one():
 
 def test_the_four_agents():
     agents = make_agents(PRICE)
-    assert [a.agent_id for a in agents] == ["market_maker", "momentum", "mean_reversion", "noise"]
+    assert [a.agent_id for a in agents] == ["market_maker", "momentum", "mean_reversion", "noise_1"]
 
 
 def test_market_maker_settings():

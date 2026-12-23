@@ -44,7 +44,7 @@ def make_agents(price):
         MarketMakerAgent("market_maker"),
         MomentumAgent("momentum"),
         MeanReversionAgent("mean_reversion"),
-        NoiseAgent("noise"),
+        NoiseAgent("noise_1"),  # the same names as in the simulated market, so the site joins them
     ]
     rescale(agents, price)
     return agents

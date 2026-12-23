@@ -2,11 +2,21 @@
 from src.exchange.order import Side
 from src.feed.binance import BookTop, FeedTrade
 from src.paper.exchange import MARKET
-from src.paper.live import CASH_PER_USD, CASH_USD, RESCALE_MS, PaperMarket, mid
+from src.paper.live import (
+    ASSET,
+    CASH_PER_USD,
+    CASH_USD,
+    PROFIT_EVERY_MS,
+    RESCALE_MS,
+    PaperMarket,
+    add_to_frame,
+    add_to_init,
+    mid,
+)
 
 PRICE = 9_000_000  # $90,000.00 in cents
 START = 1_800_000_000_000
-IDS = ["market_maker", "momentum", "mean_reversion", "noise"]
+IDS = ["market_maker", "momentum", "mean_reversion", "noise_1"]
 
 
 def book(centre=PRICE):
@@ -93,8 +103,8 @@ def test_settings_follow_the_price_once_an_hour():
 
 def test_equity_counts_btc_at_the_mid():
     m = market()
-    m.exchange.accounts.get("noise").position = 100_000  # 1 BTC
-    assert m.equity("noise") == CASH_USD + 90_000
+    m.exchange.accounts.get("noise_1").position = 100_000  # 1 BTC
+    assert m.equity("noise_1") == CASH_USD + 90_000
 
 
 def test_saved_and_loaded(tmp_path):
@@ -128,3 +138,118 @@ def test_cash_plus_fees_and_units_add_up_over_many_ticks():
     assert sum(a.cash for a in accounts) + m.exchange.fees == 4 * CASH_USD * CASH_PER_USD
     assert sum(a.position for a in accounts) == 0
     assert m.fills > 0
+
+
+# What the site gets
+
+
+def filled_market_maker():
+    """A market whose market maker bought 0.01 BTC at $89,982 (a trade at $89,980 went
+    through its buy), then sold it at $90,013.95 (a trade at $90,020 went through its
+    sell, which the skew had moved $4.05 lower because it was long)."""
+    m = market()
+    m.tick(book(), [trade(1, PRICE)], START + 100)
+    m.tick(book(), [trade(2, PRICE - 2_000, 1_000)], START + 200)
+    m.tick(book(), [trade(3, PRICE + 2_000, 1_000)], START + 300)
+    return m
+
+
+def maker_rows(m):
+    return [r for r in m.trades if "market_maker" in (r["buyer"], r["seller"])]
+
+
+def test_fills_become_rows_in_dollars_and_btc():
+    rows = maker_rows(filled_market_maker())
+    assert [(r["price"], r["qty"], r["buyer"], r["seller"]) for r in rows] == [
+        (89_982.0, 0.01, "market_maker", None),
+        (90_013.95, 0.01, None, "market_maker"),
+    ]
+    assert all(r["asset"] == ASSET and r["id"].startswith("P") for r in rows)
+
+
+def test_a_resting_fill_has_the_side_of_the_real_order():
+    rows = maker_rows(filled_market_maker())
+    assert [r["side"] for r in rows] == ["sell", "buy"]  # a real seller took our buy, a real buyer our sell
+
+
+def test_a_round_trip_is_closed_with_its_profit_before_fees():
+    m = filled_market_maker()
+    (done,) = m.closed["market_maker"]
+    assert done["asset"] == ASSET
+    assert (done["side"], done["qty"], done["entry_price"], done["exit_price"]) == ("long", 0.01, 89_982.0, 90_013.95)
+    assert done["pnl"] == 0.32  # 0.01 BTC times $31.95
+    assert all(r["status"] == "closed" for r in maker_rows(m))
+
+
+def test_positions_for_the_frame():
+    m = market()
+    m.tick(book(), [trade(1, PRICE)], START + 100)
+    m.tick(book(), [trade(2, PRICE - 2_000, 1_000)], START + 200)
+    p = m.positions()["market_maker"]
+    assert (p["side"], p["qty"], p["entry"]) == ("long", 0.01, 89_982.0)
+    assert p["unrealized_pnl"] == 0.18  # marked at the mid, $90,000
+    fee = round(89_982 * 0.01 * 0.001, 2)
+    assert p["realized_pnl"] == -fee
+    assert m.positions()["momentum"]["side"] == "flat"
+
+
+def test_frame_parts_are_given_once():
+    m = filled_market_maker()
+    parts = m.frame_parts()
+    assert len(parts["trades"]) == m.fills
+    assert len(parts["closed_trades"]) == 1 and parts["closed_trades"][0]["agent"] == "market_maker"
+    again = m.frame_parts()
+    assert (again["trades"], again["closed_ids"], again["closed_trades"]) == ([], [], [])
+
+
+def test_a_profit_point_a_minute():
+    m = market()
+    for i in range(1, 1300):
+        m.tick(book(), [], START + 100 * i)
+    points = m.profit()["agents"]["noise_1"]["points"]
+    assert [t for t, _ in points] == [START + 100, START + 100 + PROFIT_EVERY_MS, START + 100 + 2 * PROFIT_EVERY_MS]
+    assert m.profit()["now"] == START + 129_900
+
+
+def sim_frame():
+    return {"agents": {name: {"positions": {"SIM": {"side": "flat"}}} for name in IDS}, "trades": [{"id": 1}]}
+
+
+def test_add_to_frame():
+    m = filled_market_maker()
+    frame = sim_frame()
+    add_to_frame(frame, m.frame_parts())
+    assert set(frame["agents"]["market_maker"]["positions"]) == {"SIM", ASSET}
+    assert frame["trades"][0] == {"id": 1} and len(frame["trades"]) == 1 + m.fills
+    assert len(frame["closed_trades"]) == 1
+
+
+def test_add_to_frame_with_nothing_new():
+    m = market()
+    frame = sim_frame()
+    add_to_frame(frame, m.frame_parts())
+    assert "closed_ids" not in frame and "closed_trades" not in frame
+
+
+def init():
+    done = {"side": "long", "qty": 5, "entry_t": START - 10, "exit_t": START - 5, "pnl": 1.0}
+    return {"asset": "SIM", "recent_trades": [{"id": 1, "t": START - 5}],
+            "info": {name: {"closed_trades": [dict(done)]} for name in IDS},
+            "profit": {"SIM": {"started": START - 10}}}
+
+
+def test_add_to_init_without_paper_market():
+    message = add_to_init(init(), None)
+    assert message["info"]["momentum"]["closed_trades"][0]["asset"] == "SIM"
+    assert list(message["profit"]) == ["SIM"]
+
+
+def test_add_to_init_with_paper_market():
+    m = filled_market_maker()
+    message = add_to_init(init(), m)
+    assert message["recent_trades"][0]["id"] == 1  # the oldest first
+    assert len(message["recent_trades"]) == 1 + m.fills
+    assets = [t["asset"] for t in message["info"]["market_maker"]["closed_trades"]]
+    assert assets == ["SIM", ASSET]
+    assert set(message["profit"]) == {"SIM", ASSET}
+    assert set(message["profit"][ASSET]["agents"]) == set(IDS)
