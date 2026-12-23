@@ -79,11 +79,22 @@ Close to a real margin account, kept simple. Prices and cash are integers, in ti
 - **Fees.** Each trade pays `taker_fee_bps` (the incoming order) and `maker_fee_bps` (the resting order) in basis points of its value, rounded down. The fees leave the agents' cash and are kept in `exchange.fees`. A buy must also cover the larger of the two fees.
 - Long positions are never liquidated. Cash can go negative only through a liquidation. Total cash plus the fees collected, and total units, never change.
 
+## Paper trading rules
+
+Our agents also trade on the real BTCUSDT market, on paper: they see the real book every 100 ms and send orders to `src/paper/exchange.py`. Nothing reaches Binance. Prices are in cents, quantities in units of 0.00001 BTC.
+
+- **Crossing orders take the real levels.** A market order, or a limit order at or past the best price on the other side, takes the real levels of the book, best first, at each level's price, up to the quantity shown there. A market order drops what the 20 levels cannot fill.
+- **Resting orders fill on real trades that beat them.** What is left of a limit order rests in our own book. It fills only when a real trade prints at a price strictly better than our limit (below a resting buy, above a resting sell): then every real order queued at our price has been filled, so ours would have been too. It fills at our limit, up to the real trade's quantity, shared between our orders best price first, then oldest first. This is cautious: we do not know our place in the real queue, so a trade at our own price never fills us.
+- **We do not move the market.** Our fills do not change the real book or the real price, and two of our agents can take the same real level in the same step. With small orders this does not matter much. Our agents never trade with each other.
+- **Fees are Binance's base spot rate**, 0.1 percent (10 basis points) for the taker and for the maker, ten times the simulated market's. Only our agents pay them.
+- **Accounts, margins and the forced buy in are those of the exchange rules above.** The real market is one more account, `market`, on the other side of every fill. It pays no fees and is never liquidated.
+
 ## Layout
 
 ```
 src/exchange/    order book and matching engine
 src/market/      event clock, reference price
+src/paper/       paper trading against the real book
 src/agents/      noise, rules, RL, LLM
 src/envs/        Gymnasium environment
 src/analysis/    metrics, bootstrap, plots
