@@ -1,12 +1,14 @@
 # Bolsa de agentes
 
-A simulated exchange where AI agents compete. Rule based agents, a reinforcement learning agent and an LLM agent trade against each other in the same order book, and the project measures which ones make money, and why.
+A simulated exchange where AI agents compete. Rule based agents, a reinforcement learning agent and an LLM agent trade against each other in the same order book. The project studies whether a slower individual trader can still make money when some of the others are much faster.
 
 The site in `site/` is the way to watch it: two markets (a simulated asset, SIM, and real BTCUSDT with paper trading), candlestick charts, order book, leaderboard, per agent statistics and a replay mode.
 
 ## Question
 
-Which kinds of agent make money in a simulated market, and does the answer hold up once risk and chance are accounted for?
+Can an individual trader keep an edge when competing with faster agents, and under which conditions is it lost?
+
+The fast agents stand for a quant firm with servers next to the exchange: they see the market and reach the order book sooner. The individual trader is slower, and may use several strategies, each holding its positions for a different length of time. Finding that no edge survives is also a valid answer. All agents have the same speed for now.
 
 The metrics are fixed before looking at any result, so the conclusion cannot be picked afterwards: profit (absolute and in percent of starting capital), volatility, Sharpe ratio, Sortino ratio and maximum drawdown, plus win rate and trade counts. Formulas are in the project plan.
 
@@ -178,3 +180,4 @@ Updated as the project moves.
 - 2026-12-18: market, noise and value agents, recorder and stylized facts done. The mid now rounds half ticks to the even price: rounding down made the price drift to zero after about half an hour. Phase 2 closed.
 - 2026-12-19: trading fees, momentum, mean reversion and market maker agents, metrics per agent and type, the mixed market and its results. Phase 3 closed.
 - 2026-12-23: our four agents paper trade the real BTCUSDT live on the server and show on the site next to the simulated market. Backtest on recorded days: on 21 and 22 December (36 hours, BTC up 6.5 percent) all four lost, from 7 to 11 percent and 97 percent for noise, and $119,879 of the $122,809 lost went to fees. They were tuned for the simulated market's fee of 1 basis point and trade almost every step; at Binance's 10 basis points that does not pay. No changes to them for now.
+- 2026-12-23: new main question for the project: whether a slower individual trader can keep an edge against faster agents. It replaces "which kinds of agent make money".
