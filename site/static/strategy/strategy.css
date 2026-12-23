@@ -7,6 +7,8 @@ body.on-strategy .markets, body.on-strategy .section-title, body.on-strategy .si
 .st-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px 32px; padding-bottom: 14px; margin-bottom: 12px; border-bottom: 1px solid var(--hair); }
 .st-headline { margin: 10px 0 0; font-size: 15px; color: var(--ink-2); }
 .st-headline strong { font-family: var(--font-mono); font-size: 26px; font-weight: 500; color: var(--ink); padding: 0 3px; }
+.st-about { margin: 8px 0 0; max-width: 88ch; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.st-id { flex: 1 1 520px; min-width: 0; }
 .st-steps { list-style: none; display: flex; margin: 0; padding: 0; }
 .st-steps li { display: flex; flex-direction: column; gap: 3px; padding: 8px 16px 0 0; margin-right: 12px; border-top: 2px solid var(--muted); font-size: 11.5px; color: var(--muted); max-width: 210px; }
 .st-steps li:last-child { margin-right: 0; padding-right: 0; }
@@ -44,6 +46,8 @@ body.on-strategy .markets, body.on-strategy .section-title, body.on-strategy .si
 .st-foot { margin: 12px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); max-width: 90ch; }
 .st-pair { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; }
 
+.st-pair.one { grid-template-columns: minmax(0, 1fr); }
+
 .st-months { border-collapse: separate; border-spacing: 2px; }
 .st-months th, .st-months td { padding: 0 6px; height: 34px; border: 0; }
 .st-months thead th { height: 22px; }
@@ -71,14 +75,35 @@ body.on-strategy .markets, body.on-strategy .section-title, body.on-strategy .si
 .st-how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .st-how .about-card { display: flex; flex-direction: column; }
 .st-how .kv { margin-top: auto; padding-top: 10px; }
+.st-how .about-card[aria-expanded="true"] { border-color: var(--hl); }
+.st-more { margin-top: 12px; font-size: 12px; font-weight: 600; color: var(--ink); }
+.st-how .about-card[aria-expanded="true"] .st-more { color: var(--muted); font-weight: 400; }
+.st-how .about-card:hover .st-more { text-decoration: underline; }
+
+/* one strategy, open under the cards */
+.st-one:not(:empty) { margin-top: 12px; padding: 18px; border: 1px solid var(--hl); display: flex; flex-direction: column; gap: 22px; }
+.st-one-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 14px 24px; }
+.st-one-head h3 { font-size: 13px; font-weight: 700; letter-spacing: 0.12em; }
+.st-one-plot { border: 1px solid var(--hair); height: 460px; }
+.st-one-plot .st-plots { height: 100%; }
+.st-one .st-card { background: none; border: 0; border-top: 1px solid var(--hair); padding: 14px 0 0; }
+.st-one .st-card > h2 { border-bottom: 0; padding-bottom: 0; }
+
+.st-bins { display: flex; flex-direction: column; gap: 5px; }
+.st-bin { display: grid; grid-template-columns: 112px minmax(0, 1fr) 48px; align-items: center; gap: 10px; color: var(--ink-2); }
+.st-bin > :last-child { text-align: right; }
+.st-bin-bar i { display: block; height: 14px; min-width: 1px; background: var(--up); }
+.st-bin-bar.lost i { background: var(--down); }
+.st-coins { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 18px; }
+.st-coins h4 { margin: 0 0 4px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-2); }
 
 .st-trades .st-name { font-weight: 600; }
 .st-trades .st-time { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
 
-@media (max-width: 1100px) { .st-pair, .st-how { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) { .st-pair, .st-pair.one, .st-how { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) {
   .st-body { grid-template-columns: minmax(0, 1fr); height: auto; }
-  .st-plots { grid-template-rows: 320px auto 140px; }
+  .st-body .st-plots { grid-template-rows: 320px auto 140px; }
   .st-side .st-list { max-height: 320px; }
 }
 @media (max-width: 560px) { .st-steps { flex-direction: column; gap: 10px; } .st-steps li { max-width: none; } }
