@@ -89,6 +89,36 @@ Our agents also trade on the real BTCUSDT market, on paper: they see the real bo
 - **Fees are Binance's base spot rate**, 0.1 percent (10 basis points) for the taker and for the maker, ten times the simulated market's. Only our agents pay them.
 - **Accounts, margins and the forced buy in are those of the exchange rules above.** The real market is one more account, `market`, on the other side of every fill. It pays no fees and is never liquidated.
 
+## Backtest
+
+The paper market above trades live, so it only learns how a strategy does as time passes: one day of results takes one day. The backtest runs the same agents on days that have already passed, as fast as the machine goes. A recorded day takes a few minutes.
+
+**Why it is useful.** Live, every minute happens once, so only one set of settings can be tried on it. On recorded days, the same day can be run again with other settings (a wider spread for the market maker, a higher threshold for momentum) and the results compared. With the same files and the same seed, the result is always the same, so a change to an agent can be checked by running the same days again.
+
+**The two inputs.**
+
+- **The books.** The server records the real book (the 20 best bids and asks) every 100 ms since 2026-12-21 11:40 UTC, one file a day in `data/book/btcusdt/`, about 35 MB.
+- **The trades.** They are not recorded, because Binance publishes every trade of a day for free on [data.binance.vision](https://data.binance.vision), one zip the day after, about 40 MB and 5 million trades. The backtest downloads it to `data/trades/btcusdt/` the first time a day is used. The trades are needed because a resting order fills only on a real trade that beats it (see the rules above): without them the market maker would never be filled.
+
+**How they are put together.** Both are in time order. The backtest walks through the books, and with each book it hands over the trades that happened since the book before. For books at 12:00:00.000 and 12:00:00.100 and trades at .030 and .070:
+
+```
+step 1: book of .000, no trades
+step 2: book of .100, trades of .030 and .070
+```
+
+Each step goes to `PaperMarket.tick`, the same call the live server makes: first the trades fill our resting orders, then the agents see the book and act. When the recorder stopped for a while, the trades of the gap come with the next book, so orders that were resting can still fill on them, and the agents act again only once books are back. Nothing in the agents or the paper market changes between live and backtest.
+
+**What it does not show.** The rules are those of paper trading: our orders never move the real market, they arrive with no delay, and a resting order fills only on a trade strictly better than its price. So the results are a fair comparison between our agents, not what real money would have made.
+
+**What comes out.** For each agent: the profit in dollars and percent, the largest fall from a peak, the sharpe, sortino and win rate of the returns from one minute to the next, and the BTC held at the end. Also the start and end prices, our fills and the fees we paid. They are printed and saved to `results/backtest.json`.
+
+The code is in `src/feed/trades_file.py` (reading Binance's files), `src/paper/backtest.py` (pairing books and trades, running, measuring) and `tools/backtest.py` (the script). It runs on the server, where the books are:
+
+```
+uv run python tools/backtest.py --days 2026-12-22 2026-12-23 --seed 1
+```
+
 ## Layout
 
 ```

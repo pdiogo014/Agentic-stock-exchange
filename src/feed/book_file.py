@@ -63,16 +63,21 @@ class BookWriter:
 
 
 def read_book_file(path):
-    """Every (time_ms, BookTop) in a file. A cut last line or a cut gzip file, left by a
-    process that died while writing, ends the reading without an error."""
-    books = []
+    """Every (time_ms, BookTop) in a file, as a list. See iter_book_file."""
+    return list(iter_book_file(path))
+
+
+def iter_book_file(path):
+    """Every (time_ms, BookTop) in a file, one at a time, so a whole day (864,000 books)
+    never sits in memory. A cut last line or a cut gzip file, left by a process that
+    died while writing, ends the reading without an error."""
     with gzip.open(path, "rt") as f:
         try:
             for line in f:
                 try:
-                    books.append(parse_book_line(line))
+                    book = parse_book_line(line)
                 except json.JSONDecodeError:
-                    pass
+                    continue
+                yield book
         except EOFError:
             pass
-    return books
