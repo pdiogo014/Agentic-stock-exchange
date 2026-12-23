@@ -324,7 +324,7 @@ function buildPanel(asset) {
 
   panels[asset] = { card, tab, chart, series, volume, ind, ohlc, refs, tip, chartBox, emptyNote, markerGroups: [], interval: "1m", needsView: true, needsFull: true, hover: false, markerKey: null, barCount: 0, last: null, lastBar: null, lastLine: null, group: Number(groupPick.value), tapeKey: null };
   // the market seen last time comes back; otherwise the first one
-  if (asset === wantedMarket || !Object.values(panels).some((x) => !x.card.hidden)) showMarket(asset, false);
+  if (asset === wantedMarket || (wantedMarket !== STRATEGY && !Object.values(panels).some((x) => !x.card.hidden))) showMarket(asset, false);
   buildSeg(rangeSeg, Object.entries(INTERVALS).map(([k, r]) => [k, r.label]), "1m", (key) => {
     panels[asset].interval = key;
     panels[asset].needsView = true;
@@ -342,6 +342,7 @@ function buildPanel(asset) {
 }
 
 // one market on screen at a time; save: remember it for the next visit (only when the person picked it)
+const STRATEGY = "STRATEGY"; // the tab of strategy.js: it takes the place of the market and of the agents below it
 let wantedMarket = (() => { try { return localStorage.getItem("market"); } catch { return null; } })();
 function showMarket(asset, save) {
   if (save) {
@@ -349,6 +350,8 @@ function showMarket(asset, save) {
     try { localStorage.setItem("market", asset); } catch { /* private mode: not remembered */ }
   }
   collapse();
+  document.body.classList.toggle("on-strategy", asset === STRATEGY);
+  document.dispatchEvent(new CustomEvent("market", { detail: asset }));
   for (const [name, p] of Object.entries(panels)) {
     const on = name === asset;
     p.card.hidden = !on;

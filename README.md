@@ -30,6 +30,7 @@ One asset until phase 5. The site grows a little with each phase.
 
 - Project layout and Python environment (uv, Python 3.11 or newer), with tests running.
 - The site in `site/static/`: two markets (simulated SIM and real BTCUSDT), candlestick charts with agent trade arrows, order book, leaderboard, per agent statistics and risk, recent trades, and a replay mode at 5 frames per second.
+- A Strategy tab on the site (`site/static/strategy/`): the results of a trend and flag strategy tested on past Binance prices, its open positions, its stop limits and every trade. It only shows results. The data is one file, `strategy.json`, replaced once a month.
 - Example data for the site: a recorded 10 minute replay made by a script. It is fake data in the shape the real engine will have to produce. Nothing in it comes from a real engine yet.
 - The matching engine in `src/exchange/` (phase 1), with 125 tests:
   - `Order` and `OrderBook`: limit and market orders, price then time priority, trades at the resting order's price, cancel by order id. Market orders never rest: what is left is dropped.
