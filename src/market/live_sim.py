@@ -20,7 +20,7 @@ from src.agents.noise import NoiseAgent
 from src.agents.value import ValueAgent
 from src.exchange.exchange import Exchange
 from src.market.fundamental import Fundamental
-from src.market.scenario import CASH, POSITION, START_PRICE
+from src.market.scenario import CASH, CROWD_CASH, POSITION, START_PRICE
 from src.market.simulation import Simulation
 
 ASSET = "SIM"
@@ -68,16 +68,16 @@ def dollars(ticks):
 
 def build_market(seed, start_ms, n_noise=20, n_value=5):
     """The default market (see scenario.default_market) with our four agents, its clock
-    at start_ms. The crowd starts with cash and shares; our agents with cash only, so
+    at start_ms. The crowd starts with CROWD_CASH and shares; our agents with cash only, so
     each of them starts with CASH and its profit is its equity less CASH. No recorder:
     the market runs for months and keeps nothing it does not need."""
     fundamental = Fundamental(mean=START_PRICE, kappa=0, sigma=0.4, seed=seed + 1000)
     sim = Simulation(Exchange(taker_fee_bps=1, maker_fee_bps=0), initial_price=START_PRICE, seed=seed, fundamental=fundamental)
     sim.time_ms = start_ms
     for i in range(n_noise):
-        sim.add_agent(NoiseAgent(f"noise{i}"), cash=CASH, position=POSITION)
+        sim.add_agent(NoiseAgent(f"noise{i}"), cash=CROWD_CASH, position=POSITION)
     for i in range(n_value):
-        sim.add_agent(ValueAgent(f"value{i}", fundamental), cash=CASH, position=POSITION)
+        sim.add_agent(ValueAgent(f"value{i}", fundamental), cash=CROWD_CASH, position=POSITION)
     sim.add_agent(MomentumAgent("momentum"), cash=CASH)
     sim.add_agent(MeanReversionAgent("mean_reversion"), cash=CASH)
     sim.add_agent(MarketMakerAgent("market_maker"), cash=CASH)

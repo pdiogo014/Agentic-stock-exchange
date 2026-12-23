@@ -6,7 +6,7 @@ import pytest
 from src.agents.noise import NoiseAgent
 from src.agents.value import ValueAgent
 from src.market.recorder import Recorder
-from src.market.scenario import CASH, POSITION, START_PRICE, default_market
+from src.market.scenario import CASH, CROWD_CASH, POSITION, START_PRICE, default_market
 
 STEPS = 10_000
 WARMUP = 1_000
@@ -25,6 +25,7 @@ def run():
 def test_constants():
     assert START_PRICE == 10_000
     assert CASH == 10_000_000
+    assert CROWD_CASH == 1_000 * CASH
     assert POSITION == 1_000
 
 
@@ -48,7 +49,7 @@ def test_every_agent_starts_with_the_same_account():
     sim = default_market(seed=1)
     for agent in sim.agents:
         account = sim.exchange.accounts.get(agent.agent_id)
-        assert account.cash == CASH
+        assert account.cash == CROWD_CASH
         assert account.position == POSITION
 
 
@@ -89,7 +90,7 @@ def test_one_snapshot_per_step(run):
 
 def test_cash_and_units_are_kept(run):
     accounts = run.exchange.accounts.by_agent.values()
-    assert sum(a.cash for a in accounts) + run.exchange.fees == 25 * CASH
+    assert sum(a.cash for a in accounts) + run.exchange.fees == 25 * CROWD_CASH
     assert sum(a.position for a in accounts) == 25 * POSITION
 
 

@@ -10,16 +10,20 @@ from src.market.recorder import Recorder
 from src.market.simulation import Simulation
 
 START_PRICE = 10_000  # $100.00 with a tick of $0.01
-CASH = 10_000_000  # $100,000 per agent
-POSITION = 1_000  # shares per agent, also $100,000 at the start price
+CASH = 10_000_000  # $100,000, for each agent we compare
+CROWD_CASH = 1_000 * CASH  # $100,000,000, for each noise and value agent of the crowd
+POSITION = 1_000  # shares per agent of the crowd, $100,000 at the start price
 
 
 def default_market(seed, n_noise=20, n_value=5, n_momentum=0, n_reversion=0, n_maker=0):
     """A market like one liquid stock, ready to run.
 
     The fundamental has no pull to a mean (kappa 0) and a shock of 0.4 ticks per
-    100 ms step, about 2 percent a day. Every agent starts with the same cash and
-    shares. The fundamental gets its own seed (seed + 1000), so its path does not
+    100 ms step, about 2 percent a day. The noise and value agents are the crowd: they
+    make the market the others trade in. Each starts with CROWD_CASH and POSITION
+    shares, enough to never run out. With only CASH the value agents spent it all in
+    about 8 hours, their buys were refused and the price fell away from the fundamental.
+    The fundamental gets its own seed (seed + 1000), so its path does not
     share random numbers with the agents. Same seed, same market.
 
     Trades pay fees like a US stock: 1 basis point for the taker (1 tick per unit at
@@ -38,9 +42,9 @@ def default_market(seed, n_noise=20, n_value=5, n_momentum=0, n_reversion=0, n_m
         recorder=Recorder(),
     )
     for i in range(n_noise):
-        sim.add_agent(NoiseAgent(f"noise{i}"), cash=CASH, position=POSITION)
+        sim.add_agent(NoiseAgent(f"noise{i}"), cash=CROWD_CASH, position=POSITION)
     for i in range(n_value):
-        sim.add_agent(ValueAgent(f"value{i}", fundamental), cash=CASH, position=POSITION)
+        sim.add_agent(ValueAgent(f"value{i}", fundamental), cash=CROWD_CASH, position=POSITION)
     for i in range(n_momentum):
         sim.add_agent(MomentumAgent(f"momentum{i}"), cash=CASH)
     for i in range(n_reversion):

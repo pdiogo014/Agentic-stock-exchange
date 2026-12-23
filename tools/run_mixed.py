@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.analysis.batch import average, average_profile, average_types, measure_types, steps_for
 
-COLUMNS = ["agents", "profit_pct", "sharpe", "sortino", "max_drawdown", "win_rate", "trades"]
+COLUMNS = ["agents", "profit", "profit_pct", "sharpe", "sortino", "max_drawdown", "win_rate", "trades"]
 
 
 def cell(stats):

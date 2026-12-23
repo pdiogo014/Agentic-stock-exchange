@@ -24,7 +24,7 @@ import random
 from src.agents.base import Agent, Cancel, MarketView, Submit
 from src.agents.mean_reversion import MeanReversionAgent
 from src.exchange.order import Side
-from src.market.scenario import CASH, default_market
+from src.market.scenario import CASH, CROWD_CASH, default_market
 
 HIGH = [100, 101, 100, 99, 106]  # mean 101.2, deviation 2.48, z of 106 = +1.93
 LOW = [102, 101, 102, 103, 96]  # mean 100.8, deviation 2.48, z of 96 = -1.93
@@ -267,4 +267,4 @@ def test_mean_reversion_agents_trade_in_the_default_market():
     for i in range(5):
         assert abs(accounts[f"rev{i}"].position) <= 100
     total = sum(acc.cash for acc in accounts.values()) + sim.exchange.fees
-    assert total == 30 * CASH
+    assert total == 25 * CROWD_CASH + 5 * CASH

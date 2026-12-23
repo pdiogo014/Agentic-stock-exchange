@@ -8,6 +8,8 @@ import json
 
 import pytest
 
+from src.agents.base import Submit
+from src.exchange.order import Side
 from src.market.live_sim import (
     INTERVALS,
     KEEP_BARS,
@@ -19,7 +21,7 @@ from src.market.live_sim import (
     bot_of,
     build_market,
 )
-from src.market.scenario import CASH
+from src.market.scenario import CASH, CROWD_CASH, POSITION
 
 START = 1_800_000_000_000  # an epoch time in ms, a multiple of 100
 
@@ -48,6 +50,35 @@ def test_our_agents_start_with_cash_only():
         account = sim.exchange.accounts.get(name)
         assert account.cash == CASH
         assert account.position == 0
+
+
+def test_the_crowd_starts_with_more_cash_and_shares():
+    sim = build_market(1, START)
+    crowd = [a.agent_id for a in sim.agents if a.agent_id not in OURS]
+    assert len(crowd) == 25
+    for agent_id in crowd:
+        account = sim.exchange.accounts.get(agent_id)
+        assert account.cash == CROWD_CASH
+        assert account.position == POSITION
+
+
+def test_value_agents_can_buy_after_spending_what_used_to_be_all_their_cash():
+    # with CASH each, they had bought 1,000 shares and had nothing left after about 8
+    # hours: every buy was refused and the price fell away from the fundamental
+    sim = build_market(1, START)
+    for i in range(5):
+        account = sim.exchange.accounts.get(f"value{i}")
+        account.cash -= CASH
+        account.position += 1_000
+    buys = []
+    for _ in range(1_000):
+        sim.step()
+        for e in sim.events:
+            if e.agent_id.startswith("value") and isinstance(e.action, Submit) and e.action.side == Side.BUY:
+                buys.append(e.accepted)
+        sim.events.clear()
+    assert len(buys) > 100
+    assert all(buys)
 
 
 def test_clock_starts_at_start_ms():

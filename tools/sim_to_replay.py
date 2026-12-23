@@ -24,7 +24,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.market.scenario import CASH, POSITION, START_PRICE, default_market
+from src.market.scenario import CROWD_CASH, POSITION, START_PRICE, default_market
 
 ASSET = "SIM"
 TICK = 0.01  # dollars per tick
@@ -80,7 +80,7 @@ def main():
         books.append(depth(sim.exchange.book))
     snaps = sim.recorder.snapshots
 
-    initial = dollars(CASH + POSITION * START_PRICE)
+    initial = dollars(CROWD_CASH + POSITION * START_PRICE)
     # average cost accounting per agent, in dollars
     pos = {n: {"q": POSITION, "entry": dollars(START_PRICE), "realized": 0.0, "open_t": 0, "peak": POSITION, "tpnl": 0.0}
            for n in names}

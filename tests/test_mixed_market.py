@@ -18,7 +18,7 @@ from src.agents.noise import NoiseAgent
 from src.agents.value import ValueAgent
 from src.analysis.metrics import agent_metrics, agent_type, metrics_by_type
 from src.market.recorder import Snapshot
-from src.market.scenario import CASH, POSITION, default_market
+from src.market.scenario import CASH, CROWD_CASH, POSITION, default_market
 
 # The market
 
@@ -71,7 +71,7 @@ def test_mixed_market_keeps_cash_and_shares():
     sim = default_market(seed=1, n_momentum=5, n_reversion=5, n_maker=1)
     sim.run(3000)
     accounts = sim.exchange.accounts.by_agent.values()
-    assert sum(a.cash for a in accounts) + sim.exchange.fees == 36 * CASH
+    assert sum(a.cash for a in accounts) + sim.exchange.fees == 25 * CROWD_CASH + 11 * CASH
     assert sum(a.position for a in accounts) == 25 * POSITION
 
 

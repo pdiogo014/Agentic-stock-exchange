@@ -17,7 +17,7 @@ import random
 from src.agents.base import Agent, Cancel, MarketView, Submit
 from src.agents.market_maker import MarketMakerAgent
 from src.exchange.order import Side
-from src.market.scenario import CASH, default_market
+from src.market.scenario import CASH, CROWD_CASH, default_market
 
 
 def view(mid=1000, **changes):
@@ -184,4 +184,4 @@ def test_market_maker_trades_in_the_default_market():
     assert account.cash != CASH
     assert abs(account.position) <= 200
     accounts = sim.exchange.accounts.by_agent.values()
-    assert sum(acc.cash for acc in accounts) + sim.exchange.fees == 26 * CASH
+    assert sum(acc.cash for acc in accounts) + sim.exchange.fees == 25 * CROWD_CASH + CASH
