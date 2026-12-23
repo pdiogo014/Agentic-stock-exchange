@@ -2,6 +2,7 @@
 
 Usage: uv run python tools/live_server.py [--symbol btcusdt] [--host localhost] [--port 8765]
        [--every 0.2] [--state data/sim/state.pkl] [--seed 1] [--warm-up-days 7]
+       [--paper-state data/paper/state.pkl]
 
 BTCUSDT is the real market, from the Binance feed. SIM is our simulated market with our agents,
 run here at the speed of the clock (src/market/live_sim.py). It never stops: it is saved to
@@ -9,6 +10,11 @@ run here at the speed of the clock (src/market/live_sim.py). It never stops: it 
 A new simulated market first runs --warm-up-days of past, so its charts are not empty. That takes
 a while (about 4 minutes per day on a laptop) and runs in the background: BTCUSDT is served at
 once, SIM appears on the pages when its past is done.
+
+Our four agents also paper trade the real BTCUSDT market (src/paper/live.py): one step every
+100 ms, on the last real book and the new real trades. Nothing reaches Binance. They start
+when the first book arrives, are saved to --paper-state every minute and when the server
+stops, and carry on from there. Each minute the log shows their equity in dollars.
 
 Then serve the site (cd site/static && python3 -m http.server 8000) and open
 http://localhost:8000. Each page first gets the past candles of BTCUSDT and everything of SIM
@@ -33,11 +39,14 @@ from src.feed.klines import history_message
 from src.feed.live_frame import FrameMaker
 from src.feed.stream import FeedState, now_ms, run, stream_url
 from src.market.live_sim import LiveMarket
+from src.paper.live import PaperMarket, mid
 
 log = logging.getLogger("live_server")
 
 HISTORY_EVERY = 60  # seconds between two copies of the past candles
 SAVE_EVERY = 60  # seconds between two saves of the simulated market
+PAPER_EVERY = 0.1  # seconds between two steps of the paper market
+STALE_MS = 2000  # a book older than this means the feed is down: the paper market waits
 
 
 async def keep_history(symbol, history, every, clients):
@@ -103,6 +112,30 @@ async def keep_saving(sim, path, every):
             sim["market"].save(path)
 
 
+async def keep_paper(state, paper, path, every):
+    """Every `every` seconds, one step of our agents on the real market. A new paper market
+    starts at the first book. Nothing happens while the book is older than STALE_MS, so
+    the agents never act on an old book. Saved, with a line in the log, every SAVE_EVERY
+    seconds."""
+    last_save = now_ms()
+    while True:
+        await asyncio.sleep(every)
+        now = now_ms()
+        if state.book is None or now - state.book_time > STALE_MS:
+            continue
+        if paper["market"] is None:
+            price = mid(state.book)
+            if price is None:
+                continue
+            paper["market"] = PaperMarket(price, now)
+            log.info("new paper market at $%.2f", price / 100)
+        paper["market"].tick(state.book, state.trades, now)
+        if now - last_save >= SAVE_EVERY * 1000:
+            paper["market"].save(path)
+            log.info("paper: %s", paper["market"].summary())
+            last_save = now
+
+
 def make_market(sim, path, seed, warm_up_days):
     """Make a new simulated market that starts warm_up_days ago, run its past (every step,
     as fast as the machine goes: about 4 minutes per simulated day on a laptop), save it,
@@ -120,12 +153,12 @@ def make_market(sim, path, seed, warm_up_days):
     log.info("simulated market ready")
 
 
-async def serve_live(symbol, host, port, every, state_path, seed, warm_up_days):
+async def serve_live(symbol, host, port, every, state_path, seed, warm_up_days, paper_path):
     """Run the feed, the simulated market, the websocket server and the frame loop
     together, until stopped. A saved simulated market is loaded at once; a new one is made
     in a background thread while the real market is already served. The simulated market
-    is saved on the way out."""
-    state = FeedState(keep_trades=100)
+    is saved on the way out, and so is the paper market."""
+    state = FeedState(keep_trades=1000)  # the paper market needs every trade since its last step
     maker = FrameMaker(asset=symbol.upper())
     sim = {"market": LiveMarket.load(state_path)}
     if sim["market"] is None:
@@ -133,6 +166,9 @@ async def serve_live(symbol, host, port, every, state_path, seed, warm_up_days):
         threading.Thread(target=make_market, args=(sim, state_path, seed, warm_up_days), daemon=True).start()
     else:
         log.info("simulated market loaded, its clock at %d", sim["market"].sim.time_ms)
+    paper = {"market": PaperMarket.load(paper_path)}
+    if paper["market"] is not None:
+        log.info("paper market loaded: %s", paper["market"].summary())
     clients = set()
     history = {"text": None}
 
@@ -161,11 +197,15 @@ async def serve_live(symbol, host, port, every, state_path, seed, warm_up_days):
                 send_frames(state, maker, sim, clients, every),
                 keep_history(symbol, history, HISTORY_EVERY, clients),
                 keep_saving(sim, state_path, SAVE_EVERY),
+                keep_paper(state, paper, paper_path, PAPER_EVERY),
             )
     finally:
         if sim["market"] is not None:
             sim["market"].save(state_path)
             log.info("simulated market saved")
+        if paper["market"] is not None:
+            paper["market"].save(paper_path)
+            log.info("paper market saved")
 
 
 def main(argv=None):
@@ -179,6 +219,8 @@ def main(argv=None):
                         help="where the simulated market is saved")
     parser.add_argument("--seed", type=int, default=1, help="seed of a new simulated market")
     parser.add_argument("--warm-up-days", type=float, default=7, help="days of past a new simulated market runs first")
+    parser.add_argument("--paper-state", type=pathlib.Path, default=ROOT / "data" / "paper" / "state.pkl",
+                        help="where the paper market is saved")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -187,7 +229,8 @@ def main(argv=None):
 
     signal.signal(signal.SIGTERM, stop)  # systemd stops with SIGTERM: save and leave
     try:
-        asyncio.run(serve_live(args.symbol, args.host, args.port, args.every, args.state, args.seed, args.warm_up_days))
+        asyncio.run(serve_live(args.symbol, args.host, args.port, args.every, args.state, args.seed, args.warm_up_days,
+                               args.paper_state))
     except (KeyboardInterrupt, SystemExit):
         pass
 
