@@ -1,8 +1,10 @@
 """Step 3 of phase 2: the fundamental value, a random walk pulled back to its mean."""
 import itertools
+import math
 import random
 import statistics
 
+from src.analysis.stylized import autocorrelation
 from src.market.fundamental import Fundamental
 
 
@@ -144,3 +146,73 @@ def test_exact_never_below_one():
     for _ in range(2000):
         f.step()
         assert f.exact >= 1
+
+
+# Calm and agitated periods
+
+REGIMES = ((0.5, 200), (0.4, 5_000))
+
+
+def shocks(f, steps):
+    exact = [f.exact]
+    for _ in range(steps):
+        f.step()
+        exact.append(f.exact)
+    return [b - a for a, b in itertools.pairwise(exact)]
+
+
+def test_without_regimes_the_shock_size_is_always_sigma():
+    f = Fundamental(mean=10_000, kappa=0, sigma=0.4, seed=1)
+    assert f.moods == []
+    assert [f._shock_size() for _ in range(100)] == [0.4] * 100
+
+
+def test_one_mood_per_regime():
+    f = Fundamental(mean=10_000, kappa=0, sigma=0.4, seed=1, regimes=REGIMES)
+    assert len(f.moods) == 2
+
+
+def test_same_seed_same_path_with_regimes():
+    a = Fundamental(mean=10_000, kappa=0, sigma=5, seed=7, regimes=REGIMES)
+    b = Fundamental(mean=10_000, kappa=0, sigma=5, seed=7, regimes=REGIMES)
+    assert path(a, 500) == path(b, 500)
+
+
+def test_shock_size_is_never_negative_and_changes():
+    f = Fundamental(mean=10_000, kappa=0, sigma=0.4, seed=1, regimes=REGIMES)
+    sizes = [f._shock_size() for _ in range(5_000)]
+    assert min(sizes) > 0
+    assert max(sizes) > 2 * min(sizes)
+
+
+def test_shock_size_changes_slowly():
+    f = Fundamental(mean=10_000, kappa=0, sigma=0.4, seed=1, regimes=REGIMES)
+    sizes = [f._shock_size() for _ in range(5_000)]
+    ratios = [b / a for a, b in itertools.pairwise(sizes)]
+    assert 0.7 < min(ratios) and max(ratios) < 1.4
+
+
+def test_moods_have_their_size():
+    f = Fundamental(mean=10_000, kappa=0, sigma=0.4, seed=2, regimes=((0.5, 100),))
+    moods = []
+    for _ in range(100_000):
+        f._shock_size()
+        moods.append(f.moods[0])
+    assert abs(statistics.mean(moods)) < 0.1
+    assert 0.45 < statistics.stdev(moods) < 0.55
+
+
+def test_mean_squared_shock_is_still_sigma_squared():
+    f = Fundamental(mean=1_000_000, kappa=0, sigma=10, seed=3, regimes=((0.4, 50), (0.3, 200)))
+    changes = shocks(f, 200_000)
+    size = math.sqrt(statistics.mean(x * x for x in changes))
+    assert 9.5 < size < 10.5
+
+
+def test_regimes_make_large_moves_come_together():
+    def clustering(regimes):
+        f = Fundamental(mean=1_000_000, kappa=0, sigma=10, seed=4, regimes=regimes)
+        return autocorrelation([abs(x) for x in shocks(f, 50_000)], 20)
+
+    assert abs(clustering(())) < 0.03
+    assert clustering(((0.6, 500),)) > 0.1

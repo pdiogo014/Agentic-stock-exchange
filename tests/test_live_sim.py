@@ -256,6 +256,16 @@ def test_save_and_load_carries_on_the_same(tmp_path):
     assert a.agents() == b.agents()
 
 
+def test_a_file_saved_before_the_regimes_still_runs(tmp_path):
+    a = LiveMarket(seed=3, start_ms=START)
+    del a.sim.fundamental.regimes
+    del a.sim.fundamental.moods
+    a.save(tmp_path / "state.pkl")
+    b = LiveMarket.load(tmp_path / "state.pkl")
+    run(b, 1)
+    assert b.sim.fundamental.regimes == ()
+
+
 def test_load_without_a_file_is_none(tmp_path):
     assert LiveMarket.load(tmp_path / "nothing.pkl") is None
 
