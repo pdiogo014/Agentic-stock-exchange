@@ -69,6 +69,11 @@ def test_start_position_only_looks_at_the_first_snapshot():
 # trading_equity
 
 
+def test_trading_equity_leaves_out_the_time_before_the_first_trade():
+    snaps = [snap(None, {"a": 100}, {"a": 50}), snap(10, {"a": 80}, {"a": 52})]
+    assert trading_equity(snaps, "a") == [100]
+
+
 def test_price_move_on_start_shares_does_not_count():
     # holds its 100 start shares and never trades; the price doubles
     snaps = [snap(10, {"a": 1000}, {"a": 100}), snap(20, {"a": 1000}, {"a": 100})]

@@ -94,6 +94,19 @@ def test_buys_and_sells():
     assert sides == {Side.BUY, Side.SELL}
 
 
+def test_an_agent_saved_before_the_tail_still_trades():
+    agent = NoiseAgent("n", p_act=1)
+    del agent.tail  # what an old file gives back
+    assert 1 <= agent.act(view(), random.Random(1))[-1].quantity <= 5
+
+
+def test_a_tail_gives_a_few_large_orders():
+    quantities = [s.quantity for s in submits(NoiseAgent("n", p_act=1, max_quantity=200, tail=1.1), view())]
+    assert min(quantities) == 1
+    assert sorted(quantities)[len(quantities) // 2] <= 2
+    assert max(quantities) > 50
+
+
 def test_quantity_from_one_to_max():
     quantities = {s.quantity for s in submits(NoiseAgent("n", p_act=1, max_quantity=4), view())}
     assert quantities == {1, 2, 3, 4}

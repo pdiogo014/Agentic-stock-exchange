@@ -43,19 +43,28 @@ One asset until phase 5. The site grows a little with each phase.
   - `Fundamental`: the hidden true value, a random walk in ticks with its own seed.
   - Calm and agitated periods. Real markets have quiet hours and wild hours, so a large move is often followed by another. The fundamental used to move by shocks of the same size all day, so ours had none of that. Now the size of its shocks rises and falls slowly, driven by three moods that last about 10 minutes, 6 hours and 3 days (`REGIMES` in `scenario.py`). For example, moods that add up to 0.7 double the shocks and -0.7 halves them. Over a long run the volatility stays the same. The three lengths were chosen against 60 days of BTCUSDT 1 minute candles.
   - The value agents see the fundamental with an error of 3 ticks. It was 10, and errors that large hid the calm and agitated periods in the price.
-  - Measured in 3 markets of 8 hours, with the four agents of the site, against the recorded BTCUSDT of 21 to 23 December. The correlation says how much the size of one minute's move looks like that of the minute before:
+  - The stock costs $1,000 and the tick is $0.01, so a tick is 0.1 basis points. It used to cost $100, with a tick of 1 basis point. That was too coarse: the crowd places its orders up to 5 ticks from the mid, so the price jumped back and forth by whole basis points every second, more than the value itself moved. With the finer tick that bounce is gone.
+  - The crowd sends few orders, of very uneven sizes. Each noise and value agent acts in 1 step out of 20 (`CROWD_ACT`), and most orders are 1 or 2 shares while a few reach 200 (`draw_quantity` in `src/agents/base.py`, `CROWD_MAX` and `CROWD_TAIL`). Before, every size from 1 to 5 was as likely as any other.
+  - Measured with the four agents of the site, against the recorded BTCUSDT of 21 to 23 December (trades of 21 and 22). "Before" is the market of 23 December, 3 runs of 24 hours; "now" is the mean of 3 runs of 4 hours:
 
-    | 1 minute moves | before | now | BTCUSDT |
+    | Measure | before | now | BTCUSDT |
     | --- | --- | --- | --- |
-    | correlation of their sizes | about 0 | 0.22 (0.10 to 0.34) | 0.22 |
-    | fat tails (excess kurtosis) | about 0 | 2.9 (1.8 to 4.0) | 11 |
-    | volatility, in basis points | 10.4 | 8.7 (7.8 to 10.1) | 9.1 |
+    | autocorrelation of 1 second returns (the bounce) | -0.34 | 0.06 | 0.08 |
+    | volatility of 1 minute, in basis points | 10.4 | 8.6 | 9.1 |
+    | fat tails of 1 minute (excess kurtosis) | about 0 | 4.4 | 11 |
+    | fat tails of 10 seconds (excess kurtosis) | 1.2 | 15 | 21 |
+    | clustering: size of a 1 minute move against the one before | about 0 | 0.14 | 0.22 |
+    | orders that cross the spread, per second | 55 | 8.1 | 7.5 |
+    | volume in the largest 1 percent of those orders | 2% | 20% | 47% |
+    | mean spread, in basis points | 2.3 | 0.24 | 0.0025 |
+
+  - Still far from BTCUSDT: the spread is 100 times wider, buys do not come in long rows (the correlation between the side of an order and the next is 0.08, BTCUSDT has 0.59), and the volume is almost the same every minute, where in BTCUSDT it comes in bursts.
 
   - `NoiseAgent` trades at random around the mid. `ValueAgent` sees the fundamental with an error and trades towards it.
   - `Recorder`: one snapshot of the market per step. `tools/sim_to_replay.py` turns a run into the site's fixture files.
-  - `default_market`: 20 noise and 5 value agents on one stock at $100.00. The phase 2 test runs it for two hours of market time and checks that the price stays with the fundamental (mean gap 5 ticks).
-  - The noise and value agents are the crowd: they make the market, they do not compete in it. Each starts with $100,000,000 and 1,000 shares, while the agents we compare start with $100,000. The crowd used to have $100,000 too, and that broke long runs: after about 8 hours the value agents had spent all their cash, the exchange refused their buys, and nothing pulled the price back to the fundamental. Sells need no cash, so the price fell, on the live site from $100 to $17 in 9 days. With the new cash, three runs of 48 hours stayed within 18 ticks of the fundamental, checked every 4 hours.
-- Stylized facts of the default market, 10 seeds of 60 minutes, in `results/stylized.json` (`tools/run_market.py`, 1 second returns of the mid). Measured before the calm and agitated periods; to be run again when the market is final:
+  - `default_market`: 20 noise and 5 value agents on one stock at $1,000.00. A long test runs it for two hours of market time and checks that the price stays with the fundamental (mean gap under 10 basis points).
+  - The noise and value agents are the crowd: they make the market, they do not compete in it. Each starts with $1,000,000,000 and 1,000 shares, while the agents we compare start with $100,000. The crowd used to have $100,000 too, and that broke long runs: after about 8 hours the value agents had spent all their cash, the exchange refused their buys, and nothing pulled the price back to the fundamental. Sells need no cash, so the price fell, on the live site from $100 to $17 in 9 days. With 1,000 times more cash, three runs of 48 hours stayed within 18 cents of the fundamental, checked every 4 hours. When the stock went to $1,000 the cash went up 10 times too.
+- Stylized facts of the default market, 10 seeds of 60 minutes, in `results/stylized.json` (`tools/run_market.py`, 1 second returns of the mid). Measured on the first market ($100, even order sizes, no calm and agitated periods); to be run again when the market is final:
   - Fat tails: excess kurtosis 3.7.
   - Returns have a negative autocorrelation at lag 1 (-0.25), where real markets are close to 0. The value agents pull the price back.
   - Volatility clusters, but briefly: the autocorrelation of absolute returns is 0.14 at 1 second, 0.07 at 2 seconds and about 0 after 10 seconds. In real markets it decays over hours or days. None of the phase 2 agents reacts to recent moves, so this is expected, and it is a baseline for the agents of phase 3.
@@ -80,7 +89,7 @@ One asset until phase 5. The site grows a little with each phase.
   - Mean reversion wins a little and momentum loses, in every seed. The fundamental has no trend, so moves tend to come back.
   - Noise agents lose in every seed once their starting shares are left out.
   - Value agents are not decided: the deviation over seeds is twice the mean. The fundamental moves little in one hour.
-  - These runs were made before the calm and agitated periods, and when the noise and value agents also started with $100,000. In new runs their percentages are about 1,000 times smaller, because their starting capital is larger, so compare them by profit in ticks, which `tools/run_mixed.py` now prints too.
+  - These runs were made on that first market, when the noise and value agents also started with $100,000. The market maker no longer earns like this in the new one. In new runs the percentages of the noise and value agents are far smaller, because their starting capital is larger, so compare them by profit in ticks, which `tools/run_mixed.py` now prints too.
   - With one market maker the price keeps fat tails (excess kurtosis 5.5, up from 3.6). With three the tails go (-0.1) and the price becomes too regular. The base market for the next phases is the one with one market maker.
 
 ## Exchange rules
@@ -195,3 +204,4 @@ Updated as the project moves.
 - 2026-12-23: new main question for the project: whether a slower individual trader can keep an edge against faster agents. It replaces "which kinds of agent make money".
 - 2026-12-23: the price of the simulated market no longer falls away from the fundamental in long runs: the noise and value agents start with 1,000 times more cash.
 - 2026-12-24: calm and agitated periods in the fundamental of the simulated market, and a smaller error for the value agents.
+- 2026-12-24: finer tick (the stock costs $1,000) and few orders of uneven sizes in the simulated market. The back and forth of the price at 1 second is gone. All four of our agents lose money in it with their old settings.

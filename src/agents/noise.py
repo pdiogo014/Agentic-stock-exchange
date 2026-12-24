@@ -1,7 +1,7 @@
 """The noise agent: buys or sells at random, close to the current price."""
 import random
 
-from src.agents.base import Action, Agent, Cancel, MarketView, Submit
+from src.agents.base import Action, Agent, Cancel, MarketView, Submit, draw_quantity
 from src.exchange.order import Side
 
 
@@ -12,11 +12,15 @@ class NoiseAgent(Agent):
     different ids.
     """
 
-    def __init__(self, agent_id, p_act=0.5, p_market=0.1, max_offset=5, max_quantity=5, max_open=5) -> None:
+    tail = None  # for agents saved to disk before sizes could be uneven
+
+    def __init__(self, agent_id, p_act=0.5, p_market=0.1, max_offset=5, max_quantity=5, max_open=5, tail=None) -> None:
         """p_act: chance of acting at each step.
         p_market: chance that an order is a market order, when the other side has orders.
         max_offset: a limit price is the reference plus or minus up to this many ticks.
         max_quantity: quantity is drawn from 1 to this.
+        tail: None for sizes all as likely, a number for a few very large ones (see
+        draw_quantity).
         max_open: with this many resting orders, the oldest is cancelled first.
         """
         super().__init__(agent_id)
@@ -25,6 +29,7 @@ class NoiseAgent(Agent):
         self.max_offset = max_offset
         self.max_quantity = max_quantity
         self.max_open = max_open
+        self.tail = tail
 
     def _reference(self, view: MarketView) -> int:
         """The mid if both sides have orders, else the last price."""
@@ -45,7 +50,7 @@ class NoiseAgent(Agent):
         if len(view.open_orders) >= self.max_open:
             actions.append(Cancel(view.open_orders[0]))
         side = rng.choice([Side.BUY, Side.SELL])
-        quantity = rng.randint(1, self.max_quantity)
+        quantity = draw_quantity(rng, self.max_quantity, self.tail)
 
         if side == Side.BUY:
             other = view.best_ask

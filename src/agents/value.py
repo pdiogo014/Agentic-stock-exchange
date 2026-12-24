@@ -1,7 +1,7 @@
 """The value agent: trades towards its estimate of the fundamental value."""
 import random
 
-from src.agents.base import Action, Agent, Cancel, MarketView, Submit
+from src.agents.base import Action, Agent, Cancel, MarketView, Submit, draw_quantity
 from src.exchange.order import Side
 from src.market.fundamental import Fundamental
 
@@ -14,15 +14,20 @@ class ValueAgent(Agent):
     who makes money.
     """
 
-    def __init__(self, agent_id, fundamental: Fundamental, p_act=0.2, obs_sigma=10, max_quantity=5):
+    tail = None  # for agents saved to disk before sizes could be uneven
+
+    def __init__(self, agent_id, fundamental: Fundamental, p_act=0.2, obs_sigma=10, max_quantity=5, tail=None):
         """p_act: chance of acting at each step.
         obs_sigma: deviation of the error on the fundamental, in ticks.
         max_quantity: quantity is drawn from 1 to this.
+        tail: None for sizes all as likely, a number for a few very large ones (see
+        draw_quantity).
         """
         super().__init__(agent_id)
         self.p_act = p_act
         self.obs_sigma = obs_sigma
         self.max_quantity = max_quantity
+        self.tail = tail
         self.fundamental = fundamental
 
     def _reference(self, view: MarketView) -> int:
@@ -53,6 +58,6 @@ class ValueAgent(Agent):
         actions = []
         for order_id in view.open_orders:
             actions.append(Cancel(order_id))
-        quantity = rng.randint(1, self.max_quantity)
+        quantity = draw_quantity(rng, self.max_quantity, self.tail)
         actions.append(Submit(side, estimate, quantity))
         return actions

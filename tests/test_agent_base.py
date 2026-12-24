@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from src.agents.base import Agent, Cancel, MarketView, Submit
+from src.agents.base import Agent, Cancel, MarketView, Submit, draw_quantity
 from src.exchange.exchange import Exchange
 from src.exchange.order import Side
 from src.market.view import make_view
@@ -182,3 +182,38 @@ def test_filled_and_cancelled_orders_leave_open_orders():
     e.submit("rui", Side.SELL, 91, 1)
     assert a2 not in e.book.orders
     assert make_view(e, "ana", time_ms=0, initial_price=1000).open_orders == (a3,)
+
+
+# Order sizes
+
+
+def sizes(max_quantity, tail, draws=20_000):
+    rng = random.Random(1)
+    return [draw_quantity(rng, max_quantity, tail) for _ in range(draws)]
+
+
+def test_without_a_tail_every_size_is_as_likely():
+    drawn = sizes(5, None)
+    for q in range(1, 6):
+        assert 0.18 < drawn.count(q) / len(drawn) < 0.22
+
+
+def test_without_a_tail_it_is_the_same_draw_as_randint():
+    assert draw_quantity(random.Random(3), 5) == random.Random(3).randint(1, 5)
+
+
+def test_with_a_tail_sizes_are_integers_from_one_to_the_maximum():
+    drawn = sizes(200, 1.1)
+    assert all(isinstance(q, int) for q in drawn)
+    assert min(drawn) == 1
+    assert max(drawn) == 200
+
+
+def test_with_a_tail_most_orders_are_small_and_a_few_hold_much_of_the_volume():
+    drawn = sorted(sizes(200, 1.1))
+    assert drawn[len(drawn) // 2] <= 2
+    assert sum(drawn[-len(drawn) // 100:]) > 0.15 * sum(drawn)
+
+
+def test_a_smaller_tail_gives_more_large_orders():
+    assert sum(q >= 20 for q in sizes(200, 1.1)) > sum(q >= 20 for q in sizes(200, 2.0))

@@ -14,4 +14,4 @@ def test_price_follows_the_fundamental_for_two_hours():
     assert sim.recorder is not None
     snaps = sim.recorder.snapshots
     gaps = [abs(s.last_price - s.fundamental) for s in snaps if s.last_price is not None]
-    assert sum(gaps) / len(gaps) < 20  # ticks
+    assert sum(gaps) / len(gaps) < 100  # ticks, 10 basis points

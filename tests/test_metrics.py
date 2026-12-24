@@ -70,6 +70,12 @@ def test_equity_with_a_short_position():
     assert equity([s], "a") == [70]
 
 
+def test_equity_leaves_out_the_time_before_the_first_trade():
+    before = snap(last_price=None, cash={"a": 100}, positions={"a": 2})
+    after = snap(last_price=10, cash={"a": 100}, positions={"a": 2})
+    assert equity([before, before, after], "a") == [120]
+
+
 def test_equity_follows_every_snapshot():
     snaps = [
         snap(last_price=10, cash={"a": 100}, positions={"a": 1}),

@@ -15,9 +15,12 @@ from src.analysis.stylized import sample
 
 
 def equity(snapshots, agent_id):
-    """cash + position * last price at each snapshot, in ticks."""
+    """cash + position * last price at each snapshot, in ticks. Snapshots before the first
+    trade have no last price and are left out."""
     result = []
     for s in snapshots:
+        if s.last_price is None:
+            continue
         value = s.cash[agent_id] + s.positions[agent_id] * s.last_price
         result.append(value)
     return result
@@ -41,11 +44,13 @@ def trading_equity(snapshots, agent_id):
     """Equity without the shares the agent started with: cash + (position - start
     position) * last price. What is left is the result of its own trades, not the move
     of the price on shares it was given. Same as equity for an agent that starts with
-    no shares.
+    no shares. Snapshots before the first trade are left out, as in equity.
     """
     start = start_position(snapshots, agent_id)
     result = []
     for s in snapshots:
+        if s.last_price is None:
+            continue
         result.append(s.cash[agent_id] + (s.positions[agent_id] - start) * s.last_price)
     return result
 

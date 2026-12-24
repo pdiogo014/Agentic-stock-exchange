@@ -51,6 +51,21 @@ def test_is_an_agent():
     assert agent.fundamental is f
 
 
+def test_an_agent_saved_before_the_tail_still_trades():
+    agent = ValueAgent("v", fixed(1020), p_act=1, obs_sigma=0)
+    del agent.tail  # what an old file gives back
+    assert 1 <= agent.act(view(), random.Random(1))[-1].quantity <= 5
+
+
+def test_a_tail_gives_a_few_large_orders():
+    agent = ValueAgent("v", fixed(1020), p_act=1, obs_sigma=0, max_quantity=200, tail=1.1)
+    rng = random.Random(1)
+    quantities = sorted(agent.act(view(), rng)[-1].quantity for _ in range(2_000))
+    assert quantities[0] == 1
+    assert quantities[1_000] <= 2
+    assert quantities[-1] > 50
+
+
 def test_keeps_its_parameters():
     agent = ValueAgent("v", fixed(1000), p_act=0.4, obs_sigma=3, max_quantity=7)
     assert agent.p_act == 0.4

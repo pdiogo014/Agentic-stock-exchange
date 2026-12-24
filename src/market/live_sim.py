@@ -20,7 +20,18 @@ from src.agents.noise import NoiseAgent
 from src.agents.value import ValueAgent
 from src.exchange.exchange import Exchange
 from src.market.fundamental import Fundamental
-from src.market.scenario import CASH, CROWD_CASH, POSITION, REGIMES, START_PRICE, VALUE_ERROR
+from src.market.scenario import (
+    CASH,
+    CROWD_ACT,
+    CROWD_CASH,
+    CROWD_MAX,
+    CROWD_TAIL,
+    POSITION,
+    REGIMES,
+    SIGMA,
+    START_PRICE,
+    VALUE_ERROR,
+)
 from src.market.simulation import Simulation
 
 ASSET = "SIM"
@@ -71,17 +82,19 @@ def build_market(seed, start_ms, n_noise=20, n_value=5):
     at start_ms. The crowd starts with CROWD_CASH and shares; our agents with cash only, so
     each of them starts with CASH and its profit is its equity less CASH. No recorder:
     the market runs for months and keeps nothing it does not need."""
-    fundamental = Fundamental(mean=START_PRICE, kappa=0, sigma=0.4, seed=seed + 1000, regimes=REGIMES)
+    fundamental = Fundamental(mean=START_PRICE, kappa=0, sigma=SIGMA, seed=seed + 1000, regimes=REGIMES)
     sim = Simulation(Exchange(taker_fee_bps=1, maker_fee_bps=0), initial_price=START_PRICE, seed=seed, fundamental=fundamental)
     sim.time_ms = start_ms
     for i in range(n_noise):
-        sim.add_agent(NoiseAgent(f"noise{i}"), cash=CROWD_CASH, position=POSITION)
+        noise = NoiseAgent(f"noise{i}", p_act=CROWD_ACT, max_quantity=CROWD_MAX, tail=CROWD_TAIL)
+        sim.add_agent(noise, cash=CROWD_CASH, position=POSITION)
     for i in range(n_value):
-        sim.add_agent(ValueAgent(f"value{i}", fundamental, obs_sigma=VALUE_ERROR), cash=CROWD_CASH, position=POSITION)
+        value = ValueAgent(f"value{i}", fundamental, p_act=CROWD_ACT, obs_sigma=VALUE_ERROR, max_quantity=CROWD_MAX, tail=CROWD_TAIL)
+        sim.add_agent(value, cash=CROWD_CASH, position=POSITION)
     sim.add_agent(MomentumAgent("momentum"), cash=CASH)
     sim.add_agent(MeanReversionAgent("mean_reversion"), cash=CASH)
     sim.add_agent(MarketMakerAgent("market_maker"), cash=CASH)
-    sim.add_agent(NoiseAgent("noise_1"), cash=CASH)
+    sim.add_agent(NoiseAgent("noise_1", p_act=CROWD_ACT), cash=CASH)
     return sim
 
 

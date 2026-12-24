@@ -6,7 +6,17 @@ import pytest
 from src.agents.noise import NoiseAgent
 from src.agents.value import ValueAgent
 from src.market.recorder import Recorder
-from src.market.scenario import CASH, CROWD_CASH, POSITION, START_PRICE, default_market
+from src.market.scenario import (
+    CASH,
+    CROWD_ACT,
+    CROWD_CASH,
+    CROWD_MAX,
+    CROWD_TAIL,
+    POSITION,
+    SIGMA,
+    START_PRICE,
+    default_market,
+)
 
 STEPS = 10_000
 WARMUP = 1_000
@@ -23,9 +33,9 @@ def run():
 
 
 def test_constants():
-    assert START_PRICE == 10_000
+    assert START_PRICE == 100_000
     assert CASH == 10_000_000
-    assert CROWD_CASH == 1_000 * CASH
+    assert CROWD_CASH == 10_000 * CASH
     assert POSITION == 1_000
 
 
@@ -58,8 +68,17 @@ def test_fundamental_like_a_real_stock():
     f = sim.fundamental
     assert f.value == START_PRICE
     assert f.kappa == 0
-    assert f.sigma == 0.4
+    assert f.sigma == SIGMA
+    assert SIGMA / START_PRICE == 0.4 / 10_000  # 0.4 basis points a step, about 2 percent a day
     assert sim.initial_price == START_PRICE
+
+
+def test_the_crowd_sends_few_orders_of_uneven_sizes():
+    sim = default_market(seed=1)
+    for agent in sim.agents:
+        assert agent.p_act == CROWD_ACT
+        assert agent.max_quantity == CROWD_MAX
+        assert agent.tail == CROWD_TAIL
 
 
 def test_fees_like_a_us_stock():
@@ -118,8 +137,8 @@ def test_price_moves(run):
 def test_price_follows_the_fundamental(run):
     snaps = run.recorder.snapshots[WARMUP:]
     gaps = [abs(s.last_price - s.fundamental) for s in snaps]
-    assert statistics.mean(gaps) < 30
-    assert gaps[-1] < 100
+    assert statistics.mean(gaps) < 100  # ticks, 10 basis points
+    assert gaps[-1] < 500
 
 
 # Same seed, same run
