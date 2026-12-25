@@ -126,6 +126,6 @@ def test_start_position_in_the_default_market():
     sim = default_market(seed=1, n_momentum=1)
     sim.run(100)
     snaps = sim.recorder.snapshots
-    assert start_position(snaps, "noise0") == POSITION
+    assert start_position(snaps, "flow0") == POSITION
     assert start_position(snaps, "value3") == POSITION
     assert start_position(snaps, "momentum0") == 0

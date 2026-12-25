@@ -2,8 +2,8 @@
 
 default_market takes three more counts, all 0 by default so the phase 2 market does
 not change: n_momentum, n_reversion and n_maker. The new agents are added after the
-noise and value agents, with ids momentum0, reversion0, maker0, ..., default
-parameters, CASH and no shares, since their position limits count from zero.
+crowd, with ids momentum0, reversion0, maker0, ..., the settings in
+scenario.py, CASH and no shares, since their position limits count from zero.
 
 metrics_by_type averages agent_metrics over the agents of each type. The type is the
 id without its number at the end. A measure that is None for some agents is
@@ -11,10 +11,11 @@ averaged over the others, and is None if it is None for all of them.
 """
 import pytest
 
+from src.agents.flow import FlowAgent
+from src.agents.liquidity import LiquidityAgent
 from src.agents.market_maker import MarketMakerAgent
 from src.agents.mean_reversion import MeanReversionAgent
 from src.agents.momentum import MomentumAgent
-from src.agents.noise import NoiseAgent
 from src.agents.value import ValueAgent
 from src.analysis.metrics import agent_metrics, agent_type, metrics_by_type
 from src.market.recorder import Snapshot
@@ -29,13 +30,13 @@ def ids(sim):
 
 def test_default_market_is_unchanged_without_the_new_counts():
     sim = default_market(seed=1)
-    assert len(sim.agents) == 25
-    assert all(isinstance(a, (NoiseAgent, ValueAgent)) for a in sim.agents)
+    assert len(sim.agents) == 35
+    assert all(isinstance(a, (LiquidityAgent, FlowAgent, ValueAgent)) for a in sim.agents)
 
 
 def test_new_agents_come_after_the_old_ones():
     sim = default_market(seed=1, n_momentum=2, n_reversion=3, n_maker=1)
-    assert ids(sim)[25:] == [
+    assert ids(sim)[35:] == [
         "momentum0",
         "momentum1",
         "reversion0",
@@ -59,20 +60,20 @@ def test_new_agents_start_with_cash_and_no_shares():
         account = sim.exchange.accounts.get(agent_id)
         assert account.cash == CASH
         assert account.position == 0
-    assert sim.exchange.accounts.get("noise0").position == POSITION
+    assert sim.exchange.accounts.get("value0").position == POSITION
 
 
 def test_counts_can_be_used_alone():
-    assert len(default_market(seed=1, n_momentum=4).agents) == 29
-    assert len(default_market(seed=1, n_noise=0, n_value=0, n_maker=2).agents) == 2
+    assert len(default_market(seed=1, n_momentum=4).agents) == 39
+    assert len(default_market(seed=1, n_liquidity=0, n_flow=0, n_value=0, n_maker=2).agents) == 2
 
 
 def test_mixed_market_keeps_cash_and_shares():
     sim = default_market(seed=1, n_momentum=5, n_reversion=5, n_maker=1)
     sim.run(3000)
     accounts = sim.exchange.accounts.by_agent.values()
-    assert sum(a.cash for a in accounts) + sim.exchange.fees == 25 * CROWD_CASH + 11 * CASH
-    assert sum(a.position for a in accounts) == 25 * POSITION
+    assert sum(a.cash for a in accounts) + sim.exchange.fees == 35 * CROWD_CASH + 11 * CASH
+    assert sum(a.position for a in accounts) == 35 * POSITION
 
 
 def test_every_new_type_trades_in_the_mixed_market():

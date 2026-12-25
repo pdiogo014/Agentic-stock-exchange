@@ -1,0 +1,662 @@
+{
+ "market": "sim-v1",
+ "how": "Median of the seeds, with the four agents of the site (live_sim.build_market) and 10 minutes of warm up. btc_low and btc_high hold 80 percent of the BTCUSDT windows of the same length, 21 and 22 December 2026. inside: sim is between them.",
+ "seeds": [
+  31,
+  32,
+  33,
+  34,
+  35,
+  36
+ ],
+ "hours": 1.5,
+ "btc_windows": 23,
+ "inside": 27,
+ "measures": {
+  "book/spread_bps/mean": {
+   "sim": 0.12107,
+   "btc_low": 0.002261,
+   "btc_median": 0.0024262,
+   "btc_high": 0.0030385,
+   "inside": false,
+   "sim_by_seed": [
+    0.12172,
+    0.123,
+    0.12042,
+    0.10813,
+    0.10727,
+    0.17919
+   ]
+  },
+  "book/best_usd/p50": {
+   "sim": 58460.0,
+   "btc_low": 73117.0,
+   "btc_median": 138400.0,
+   "btc_high": 191900.0,
+   "inside": false,
+   "sim_by_seed": [
+    57979.0,
+    56985.0,
+    58940.0,
+    64438.0,
+    65328.0,
+    42026.0
+   ]
+  },
+  "book/top20_usd/p50": {
+   "sim": 1158600.0,
+   "btc_low": 134020.0,
+   "btc_median": 220390.0,
+   "btc_high": 316130.0,
+   "inside": false,
+   "sim_by_seed": [
+    1162200.0,
+    1127500.0,
+    1154900.0,
+    1324600.0,
+    1335300.0,
+    806880.0
+   ]
+  },
+  "book/slip_10000/mean": {
+   "sim": 0.078282,
+   "btc_low": 0.0085306,
+   "btc_median": 0.016112,
+   "btc_high": 0.031635,
+   "inside": false,
+   "sim_by_seed": [
+    0.079501,
+    0.080986,
+    0.077063,
+    0.059844,
+    0.058656,
+    0.16855
+   ]
+  },
+  "book/slip_100000/mean": {
+   "sim": 0.24395,
+   "btc_low": 0.014004,
+   "btc_median": 0.041819,
+   "btc_high": 0.067894,
+   "inside": false,
+   "sim_by_seed": [
+    0.25151,
+    0.25994,
+    0.23639,
+    0.13643,
+    0.12527,
+    0.91215
+   ]
+  },
+  "book/best_changes_share": {
+   "sim": 0.19129,
+   "btc_low": 0.052935,
+   "btc_median": 0.075821,
+   "btc_high": 0.11331,
+   "inside": false,
+   "sim_by_seed": [
+    0.19246,
+    0.19574,
+    0.19011,
+    0.12417,
+    0.11461,
+    0.34748
+   ]
+  },
+  "ret/r1s/std_bps": {
+   "sim": 0.77397,
+   "btc_low": 0.6801,
+   "btc_median": 0.84147,
+   "btc_high": 1.2123,
+   "inside": true,
+   "sim_by_seed": [
+    0.8541,
+    0.91338,
+    0.69385,
+    0.31278,
+    0.22489,
+    2.8802
+   ]
+  },
+  "ret/r60s/std_bps": {
+   "sim": 7.8522,
+   "btc_low": 5.0898,
+   "btc_median": 6.9765,
+   "btc_high": 9.5659,
+   "inside": true,
+   "sim_by_seed": [
+    8.2182,
+    9.2459,
+    7.4862,
+    3.15,
+    2.0041,
+    26.589
+   ]
+  },
+  "ret/var_ratio_vs_1s/10": {
+   "sim": 1.4429,
+   "btc_low": 1.1145,
+   "btc_median": 1.2322,
+   "btc_high": 1.3771,
+   "inside": false,
+   "sim_by_seed": [
+    1.4248,
+    1.7213,
+    1.5312,
+    1.3973,
+    1.2401,
+    1.4611
+   ]
+  },
+  "ret/var_ratio_vs_1s/60": {
+   "sim": 1.6168,
+   "btc_low": 0.92095,
+   "btc_median": 1.0377,
+   "btc_high": 1.3963,
+   "inside": false,
+   "sim_by_seed": [
+    1.5431,
+    1.7078,
+    1.9402,
+    1.6904,
+    1.3236,
+    1.4203
+   ]
+  },
+  "ret/r1s/zero": {
+   "sim": 0.43619,
+   "btc_low": 0.43767,
+   "btc_median": 0.60437,
+   "btc_high": 0.70217,
+   "inside": false,
+   "sim_by_seed": [
+    0.43101,
+    0.43249,
+    0.4399,
+    0.60493,
+    0.62382,
+    0.178
+   ]
+  },
+  "ret/r10s/zero": {
+   "sim": 0.060297,
+   "btc_low": 0.0092764,
+   "btc_median": 0.048237,
+   "btc_high": 0.10204,
+   "inside": true,
+   "sim_by_seed": [
+    0.046382,
+    0.055659,
+    0.064935,
+    0.16698,
+    0.23006,
+    0.0018553
+   ]
+  },
+  "ret/r1s/acf1": {
+   "sim": 0.13428,
+   "btc_low": 0.060046,
+   "btc_median": 0.086024,
+   "btc_high": 0.11374,
+   "inside": false,
+   "sim_by_seed": [
+    0.12452,
+    0.17526,
+    0.16124,
+    0.13087,
+    0.082285,
+    0.13769
+   ]
+  },
+  "ret/r10s/acf1": {
+   "sim": 0.072155,
+   "btc_low": -0.054387,
+   "btc_median": 0.0097079,
+   "btc_high": 0.053599,
+   "inside": false,
+   "sim_by_seed": [
+    0.064306,
+    0.080004,
+    0.11268,
+    0.048747,
+    0.043541,
+    0.085579
+   ]
+  },
+  "ret/r60s/acf1": {
+   "sim": 0.020436,
+   "btc_low": -0.13328,
+   "btc_median": -0.015089,
+   "btc_high": 0.117,
+   "inside": true,
+   "sim_by_seed": [
+    0.024831,
+    0.016041,
+    0.21389,
+    0.057446,
+    0.012644,
+    -0.20819
+   ]
+  },
+  "ret/r1s/kurt": {
+   "sim": 58.884,
+   "btc_low": 30.378,
+   "btc_median": 57.227,
+   "btc_high": 78.89,
+   "inside": true,
+   "sim_by_seed": [
+    60.076,
+    57.691,
+    23.678,
+    68.109,
+    72.638,
+    17.266
+   ]
+  },
+  "ret/r10s/kurt": {
+   "sim": 6.9705,
+   "btc_low": 2.7021,
+   "btc_median": 5.3038,
+   "btc_high": 16.395,
+   "inside": true,
+   "sim_by_seed": [
+    3.9967,
+    9.9443,
+    2.5161,
+    10.05,
+    12.599,
+    1.3351
+   ]
+  },
+  "ret/r60s/kurt": {
+   "sim": 1.8043,
+   "btc_low": 0.014466,
+   "btc_median": 2.1135,
+   "btc_high": 3.9438,
+   "inside": true,
+   "sim_by_seed": [
+    1.5141,
+    3.271,
+    0.28656,
+    3.4991,
+    1.1594,
+    2.0945
+   ]
+  },
+  "ret/abs1s/1": {
+   "sim": 0.11124,
+   "btc_low": 0.066259,
+   "btc_median": 0.13014,
+   "btc_high": 0.21333,
+   "inside": true,
+   "sim_by_seed": [
+    0.081281,
+    0.14139,
+    0.096399,
+    0.13902,
+    0.12609,
+    0.086799
+   ]
+  },
+  "ret/abs1s/10": {
+   "sim": 0.056315,
+   "btc_low": 0.026942,
+   "btc_median": 0.061686,
+   "btc_high": 0.1325,
+   "inside": true,
+   "sim_by_seed": [
+    0.057641,
+    0.061436,
+    0.046641,
+    0.054988,
+    0.053744,
+    0.070094
+   ]
+  },
+  "ret/abs1s/60": {
+   "sim": 0.025021,
+   "btc_low": 0.00075556,
+   "btc_median": 0.04247,
+   "btc_high": 0.082145,
+   "inside": true,
+   "sim_by_seed": [
+    0.026126,
+    0.03062,
+    0.019419,
+    -0.00065564,
+    0.023915,
+    0.050615
+   ]
+  },
+  "ret/abs1s/300": {
+   "sim": 0.009895,
+   "btc_low": -0.0032499,
+   "btc_median": 0.023493,
+   "btc_high": 0.071413,
+   "inside": true,
+   "sim_by_seed": [
+    0.029423,
+    0.0057358,
+    0.014054,
+    0.0037606,
+    -0.020752,
+    0.075277
+   ]
+  },
+  "ret/abs1m/1": {
+   "sim": 0.11273,
+   "btc_low": -0.07354,
+   "btc_median": 0.046666,
+   "btc_high": 0.19055,
+   "inside": true,
+   "sim_by_seed": [
+    0.016577,
+    0.14232,
+    0.083147,
+    0.31458,
+    -0.009338,
+    0.34251
+   ]
+  },
+  "ret/abs1m/5": {
+   "sim": 0.089078,
+   "btc_low": -0.18411,
+   "btc_median": -0.00091684,
+   "btc_high": 0.18659,
+   "inside": true,
+   "sim_by_seed": [
+    -0.23251,
+    -0.012604,
+    0.11268,
+    0.065473,
+    0.20219,
+    0.2687
+   ]
+  },
+  "orders/per_s": {
+   "sim": 8.2549,
+   "btc_low": 4.415,
+   "btc_median": 5.9731,
+   "btc_high": 8.6063,
+   "inside": true,
+   "sim_by_seed": [
+    8.4228,
+    8.8463,
+    8.087,
+    5.2059,
+    4.6098,
+    18.169
+   ]
+  },
+  "orders/median": {
+   "sim": 155.34,
+   "btc_low": 56.872,
+   "btc_median": 94.48,
+   "btc_high": 156.92,
+   "inside": true,
+   "sim_by_seed": [
+    160.15,
+    169.86,
+    150.53,
+    139.66,
+    130.28,
+    295.41
+   ]
+  },
+  "orders/mean": {
+   "sim": 1992.8,
+   "btc_low": 1470.5,
+   "btc_median": 1979.2,
+   "btc_high": 2542.7,
+   "inside": true,
+   "sim_by_seed": [
+    2017.2,
+    1998.0,
+    1987.5,
+    1727.3,
+    1640.0,
+    2527.5
+   ]
+  },
+  "orders/top1pct_share": {
+   "sim": 0.48732,
+   "btc_low": 0.40558,
+   "btc_median": 0.48096,
+   "btc_high": 0.5268,
+   "inside": true,
+   "sim_by_seed": [
+    0.47447,
+    0.45568,
+    0.50017,
+    0.53318,
+    0.53855,
+    0.39305
+   ]
+  },
+  "orders/multi_level": {
+   "sim": 0.024899,
+   "btc_low": 0.22009,
+   "btc_median": 0.28912,
+   "btc_high": 0.33277,
+   "inside": false,
+   "sim_by_seed": [
+    0.026098,
+    0.027444,
+    0.0237,
+    0.020703,
+    0.017756,
+    0.029721
+   ]
+  },
+  "orders/sign_acf/1": {
+   "sim": 0.51806,
+   "btc_low": 0.48725,
+   "btc_median": 0.61072,
+   "btc_high": 0.65765,
+   "inside": true,
+   "sim_by_seed": [
+    0.54087,
+    0.52931,
+    0.54073,
+    0.5068,
+    0.49256,
+    0.42962
+   ]
+  },
+  "orders/sign_acf/5": {
+   "sim": 0.39441,
+   "btc_low": 0.33874,
+   "btc_median": 0.41859,
+   "btc_high": 0.46348,
+   "inside": true,
+   "sim_by_seed": [
+    0.4223,
+    0.42177,
+    0.42698,
+    0.36087,
+    0.31549,
+    0.36705
+   ]
+  },
+  "orders/sign_acf/20": {
+   "sim": 0.202,
+   "btc_low": 0.1236,
+   "btc_median": 0.1512,
+   "btc_high": 0.21474,
+   "inside": true,
+   "sim_by_seed": [
+    0.20446,
+    0.2169,
+    0.20538,
+    0.12666,
+    0.10524,
+    0.19954
+   ]
+  },
+  "orders/sign_acf/100": {
+   "sim": 0.020366,
+   "btc_low": -0.0038828,
+   "btc_median": 0.020816,
+   "btc_high": 0.053522,
+   "inside": true,
+   "sim_by_seed": [
+    0.01856,
+    0.022171,
+    0.03104,
+    0.01252,
+    -0.0030028,
+    0.022588
+   ]
+  },
+  "orders/fano_min": {
+   "sim": 38.719,
+   "btc_low": 44.302,
+   "btc_median": 123.89,
+   "btc_high": 290.28,
+   "inside": false,
+   "sim_by_seed": [
+    43.2,
+    50.785,
+    34.237,
+    27.521,
+    24.311,
+    71.261
+   ]
+  },
+  "orders/cv_vol_min": {
+   "sim": 0.52539,
+   "btc_low": 0.803,
+   "btc_median": 1.408,
+   "btc_high": 1.7535,
+   "inside": false,
+   "sim_by_seed": [
+    0.55572,
+    0.49505,
+    0.4709,
+    0.57059,
+    0.67138,
+    0.45349
+   ]
+  },
+  "orders/acf_vol_min/1": {
+   "sim": 0.27305,
+   "btc_low": 0.01215,
+   "btc_median": 0.17749,
+   "btc_high": 0.3455,
+   "inside": true,
+   "sim_by_seed": [
+    0.32191,
+    0.29133,
+    0.26777,
+    0.10048,
+    -0.035335,
+    0.27833
+   ]
+  },
+  "orders/acf_vol_min/10": {
+   "sim": 0.063657,
+   "btc_low": -0.056273,
+   "btc_median": 0.012319,
+   "btc_high": 0.17114,
+   "inside": true,
+   "sim_by_seed": [
+    -0.068726,
+    0.072285,
+    0.13145,
+    0.055029,
+    0.040282,
+    0.16619
+   ]
+  },
+  "orders/corr_flow_ret_same_s": {
+   "sim": 0.3056,
+   "btc_low": 0.19491,
+   "btc_median": 0.32757,
+   "btc_high": 0.48189,
+   "inside": true,
+   "sim_by_seed": [
+    0.31329,
+    0.3049,
+    0.28571,
+    0.3063,
+    0.27264,
+    0.33029
+   ]
+  },
+  "orders/corr_flow_ret_next_s": {
+   "sim": 0.049015,
+   "btc_low": 0.0089147,
+   "btc_median": 0.092447,
+   "btc_high": 0.14449,
+   "inside": true,
+   "sim_by_seed": [
+    0.042537,
+    0.078049,
+    0.069512,
+    0.035207,
+    0.021242,
+    0.055493
+   ]
+  },
+  "orders/corr_flow_ret_same_min": {
+   "sim": 0.45875,
+   "btc_low": 0.21728,
+   "btc_median": 0.35972,
+   "btc_high": 0.49898,
+   "inside": true,
+   "sim_by_seed": [
+    0.44441,
+    0.49673,
+    0.47309,
+    0.48754,
+    0.40542,
+    0.43602
+   ]
+  },
+  "orders/response_1s_bps": {
+   "sim": 0.45301,
+   "btc_low": 0.89146,
+   "btc_median": 1.0156,
+   "btc_high": 1.2053,
+   "inside": false,
+   "sim_by_seed": [
+    0.48391,
+    0.52987,
+    0.4221,
+    0.19087,
+    0.13649,
+    1.1517
+   ]
+  },
+  "orders/response_10s_bps": {
+   "sim": 0.91459,
+   "btc_low": 0.93963,
+   "btc_median": 1.2192,
+   "btc_high": 1.4936,
+   "inside": false,
+   "sim_by_seed": [
+    0.97372,
+    1.0966,
+    0.85545,
+    0.32642,
+    0.19812,
+    2.5827
+   ]
+  },
+  "orders/response_60s_bps": {
+   "sim": 1.0436,
+   "btc_low": 0.84561,
+   "btc_median": 1.1546,
+   "btc_high": 1.3494,
+   "inside": true,
+   "sim_by_seed": [
+    1.089,
+    1.0923,
+    0.99821,
+    0.30945,
+    0.13437,
+    2.7294
+   ]
+  }
+ }
+}

@@ -14,20 +14,26 @@ class ValueAgent(Agent):
     who makes money.
     """
 
-    tail = None  # for agents saved to disk before sizes could be uneven
+    tail = None  # these three are for agents saved to disk before they existed
+    scale = 1
+    min_gap = 0
 
-    def __init__(self, agent_id, fundamental: Fundamental, p_act=0.2, obs_sigma=10, max_quantity=5, tail=None):
+    def __init__(self, agent_id, fundamental: Fundamental, p_act=0.2, obs_sigma=10, max_quantity=5, tail=None, scale=1, min_gap=0):
         """p_act: chance of acting at each step.
         obs_sigma: deviation of the error on the fundamental, in ticks.
         max_quantity: quantity is drawn from 1 to this.
         tail: None for sizes all as likely, a number for a few very large ones (see
         draw_quantity).
+        scale: multiplies the sizes when there is a tail.
+        min_gap: ticks between the price and the estimate that are not worth a trade.
         """
         super().__init__(agent_id)
         self.p_act = p_act
         self.obs_sigma = obs_sigma
         self.max_quantity = max_quantity
         self.tail = tail
+        self.scale = scale
+        self.min_gap = min_gap
         self.fundamental = fundamental
 
     def _reference(self, view: MarketView) -> int:
@@ -41,7 +47,7 @@ class ValueAgent(Agent):
         """Estimate the value, then buy or sell at that estimate.
 
         Old orders were made with old estimates, so all of them are cancelled first.
-        If the estimate equals the price, it does nothing and keeps its orders.
+        If the estimate is within min_gap of the price, it does nothing and keeps its orders.
         """
         if rng.random() >= self.p_act:
             return []
@@ -49,15 +55,15 @@ class ValueAgent(Agent):
         estimate = self.fundamental.value + error
         estimate = max(1, estimate)
         ref = self._reference(view)
-        if estimate > ref:
+        if estimate > ref + self.min_gap:
             side = Side.BUY
-        elif estimate < ref:
+        elif estimate < ref - self.min_gap:
             side = Side.SELL
         else:
             return []
         actions = []
         for order_id in view.open_orders:
             actions.append(Cancel(order_id))
-        quantity = draw_quantity(rng, self.max_quantity, self.tail)
+        quantity = draw_quantity(rng, self.max_quantity, self.tail, self.scale)
         actions.append(Submit(side, estimate, quantity))
         return actions

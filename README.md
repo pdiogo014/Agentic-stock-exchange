@@ -40,31 +40,39 @@ One asset until phase 5. The site grows a little with each phase.
   - `Exchange`, the only way agents reach the book: it gives the order ids, lets an agent cancel only its own orders, and checks limits before an order reaches the book.
 - The market in `src/market/` and the first agents in `src/agents/` (phase 2), with 322 tests:
   - `Simulation`: a clock of 100 ms steps. Each step every agent sees a `MarketView` (best bid and ask, last price, its cash, position and open orders) and returns its actions. One seed gives the same run every time.
-  - `Fundamental`: the hidden true value, a random walk in ticks with its own seed.
-  - Calm and agitated periods. Real markets have quiet hours and wild hours, so a large move is often followed by another. The fundamental used to move by shocks of the same size all day, so ours had none of that. Now the size of its shocks rises and falls slowly, driven by three moods that last about 10 minutes, 6 hours and 3 days (`REGIMES` in `scenario.py`). For example, moods that add up to 0.7 double the shocks and -0.7 halves them. Over a long run the volatility stays the same. The three lengths were chosen against 60 days of BTCUSDT 1 minute candles.
-  - The value agents see the fundamental with an error of 3 ticks. It was 10, and errors that large hid the calm and agitated periods in the price.
-  - The stock costs $1,000 and the tick is $0.01, so a tick is 0.1 basis points. It used to cost $100, with a tick of 1 basis point. That was too coarse: the crowd places its orders up to 5 ticks from the mid, so the price jumped back and forth by whole basis points every second, more than the value itself moved. With the finer tick that bounce is gone.
-  - The crowd sends few orders, of very uneven sizes. Each noise and value agent acts in 1 step out of 20 (`CROWD_ACT`), and most orders are 1 or 2 shares while a few reach 200 (`draw_quantity` in `src/agents/base.py`, `CROWD_MAX` and `CROWD_TAIL`). Before, every size from 1 to 5 was as likely as any other.
-  - Measured with the four agents of the site, against the recorded BTCUSDT of 21 to 23 December (trades of 21 and 22). "Before" is the market of 23 December, 3 runs of 24 hours; "now" is the mean of 3 runs of 4 hours:
+  - `Fundamental`: the hidden true value, a random walk in ticks with its own seed. `News` is the one the market uses. In BTCUSDT the price does not move at all in 6 seconds out of 10, and then moves several times in a few. So the value now stands still until a piece of news arrives (1 step in 20 on average) and jumps. Each piece of news makes more news likely, for about 6 seconds and for about 5 minutes.
+  - Calm and agitated periods. Real markets have quiet hours and wild hours, so a large move is often followed by another. Three moods that last about 10 minutes, 6 hours and 3 days (`REGIMES` in `scenario.py`) rise and fall slowly, and make the news more frequent and larger, or rarer and smaller. Over a long run the volatility stays the same. The three lengths were chosen against 60 days of BTCUSDT 1 minute candles.
+  - One unit costs $10 and the tick is $0.0001, so a tick is 0.1 basis points. A unit used to cost $1,000, which made every order at least $1,000, and half of the orders in BTCUSDT are under $100.
+  - The crowd is the agents that make the market the others trade in. They do not compete, and all of them see the value, or the news, that our agents cannot see:
+    - 20 `LiquidityAgent` fill the book with limit orders, most at the best price and a few far behind. When the value passes one of their orders they cancel it and quote again on the right side, so the price moves at once after news.
+    - 10 `FlowAgent` trade against those orders. Each works one large order at a time, cut in small pieces of the same side, so buys come in rows. After news they trade more often, in larger sizes, and usually in the direction of the news.
+    - 5 `ValueAgent` buy when the price is under the value and sell when it is over, which keeps the two together.
+  - Order sizes are very uneven, like in BTCUSDT: most are small and a few are thousands of times larger (`draw_quantity` in `src/agents/base.py`).
+  - Measured with the four agents of the site, against the recorded BTCUSDT of 21 and 22 December. "Before" is the market of 24 December and "now" is this one, on the same 6 seeds of 90 minutes (median). BTCUSDT is the median of 23 stretches of 90 minutes:
 
     | Measure | before | now | BTCUSDT |
     | --- | --- | --- | --- |
-    | autocorrelation of 1 second returns (the bounce) | -0.34 | 0.06 | 0.08 |
-    | volatility of 1 minute, in basis points | 10.4 | 8.6 | 9.1 |
-    | fat tails of 1 minute (excess kurtosis) | about 0 | 4.4 | 11 |
-    | fat tails of 10 seconds (excess kurtosis) | 1.2 | 15 | 21 |
-    | clustering: size of a 1 minute move against the one before | about 0 | 0.14 | 0.22 |
-    | orders that cross the spread, per second | 55 | 8.1 | 7.5 |
-    | volume in the largest 1 percent of those orders | 2% | 20% | 47% |
-    | mean spread, in basis points | 2.3 | 0.24 | 0.0025 |
+    | seconds in which the price does not move | 20% | 44% | 60% |
+    | correlation between the side of an order and the next | 0.09 | 0.52 | 0.61 |
+    | the same, 20 orders later | 0.07 | 0.20 | 0.15 |
+    | median size of the orders that cross the spread | $1,988 | $155 | $94 |
+    | volume in the largest 1 percent of those orders | 20% | 49% | 48% |
+    | how much the volume changes from minute to minute (deviation over mean) | 0.12 | 0.53 | 1.41 |
+    | volatility of 1 minute, in basis points | 7.8 | 7.9 | 7.0 |
+    | move in the second after an order, towards its side, in basis points | 0.12 | 0.45 | 1.02 |
+    | variance of 1 minute moves over 60 times that of 1 second (1 is no trend) | 0.97 | 1.62 | 1.04 |
+    | mean spread, in basis points | 0.23 | 0.12 | 0.002 |
 
-  - Still far from BTCUSDT: the spread is 100 times wider, buys do not come in long rows (the correlation between the side of an order and the next is 0.08, BTCUSDT has 0.59), and the volume is almost the same every minute, where in BTCUSDT it comes in bursts.
-
-  - `NoiseAgent` trades at random around the mid. `ValueAgent` sees the fundamental with an error and trades towards it.
+  - Of 43 measures like these, 27 are now within the range where BTCUSDT is 80 percent of the time, and 24 were before.
+  - Still far from BTCUSDT: the volume comes in smaller bursts, very large moves are too rare, and the spread is 50 times wider, because a tick here is 0.1 basis points. One measure got worse, the trend within a minute. After news our market maker keeps quoting around the old price and holds it back, so the price takes some seconds to reach the new value. Without our four agents this does not happen.
+  - `NoiseAgent` trades at random around the mid. It was most of the crowd until 24 December and is now only the baseline we compare the others with.
   - `Recorder`: one snapshot of the market per step. `tools/sim_to_replay.py` turns a run into the site's fixture files.
-  - `default_market`: 20 noise and 5 value agents on one stock at $1,000.00. A long test runs it for two hours of market time and checks that the price stays with the fundamental (mean gap under 10 basis points).
-  - The noise and value agents are the crowd: they make the market, they do not compete in it. Each starts with $1,000,000,000 and 1,000 shares, while the agents we compare start with $100,000. The crowd used to have $100,000 too, and that broke long runs: after about 8 hours the value agents had spent all their cash, the exchange refused their buys, and nothing pulled the price back to the fundamental. Sells need no cash, so the price fell, on the live site from $100 to $17 in 9 days. With 1,000 times more cash, three runs of 48 hours stayed within 18 cents of the fundamental, checked every 4 hours. When the stock went to $1,000 the cash went up 10 times too.
-- Stylized facts of the default market, 10 seeds of 60 minutes, in `results/stylized.json` (`tools/run_market.py`, 1 second returns of the mid). Measured on the first market ($100, even order sizes, no calm and agitated periods); to be run again when the market is final:
+  - This market is called `sim-v1` (`MARKET` in `scenario.py`), so that every result can say which market it comes from. Its 43 measures are in `results/sim-v1/realism.json`, next to the range of BTCUSDT. A change to anything that moves the price needs a new name.
+  - `crowd_market` builds it. The site and the experiments both start from that function and add their own agents.
+  - `default_market`: the crowd above on one asset at $10, with a recorder. A long test runs it for two hours of market time and checks that the price stays with the fundamental (mean gap under 10 basis points).
+  - Each agent of the crowd starts with $10 billion and 100 million units, while the agents we compare start with $100,000. The crowd used to have $100,000 too, and that broke long runs: after about 8 hours the value agents had spent all their cash, the exchange refused their buys, and nothing pulled the price back to the fundamental. Sells need no cash, so the price fell, on the live site from $100 to $17 in 9 days.
+  - Our agents have the same settings here and in the paper trading of BTCUSDT, in basis points and dollars (`MAKER`, `MOMENTUM`, `REVERSION` and `NOISE` in `scenario.py`).
+- Stylized facts of the default market, 10 seeds of 60 minutes, in `results/stylized.json` (`tools/run_market.py`, 1 second returns of the mid). Measured on the first market ($100, noise and value agents only); to be run again when the market is final:
   - Fat tails: excess kurtosis 3.7.
   - Returns have a negative autocorrelation at lag 1 (-0.25), where real markets are close to 0. The value agents pull the price back.
   - Volatility clusters, but briefly: the autocorrelation of absolute returns is 0.14 at 1 second, 0.07 at 2 seconds and about 0 after 10 seconds. In real markets it decays over hours or days. None of the phase 2 agents reacts to recent moves, so this is expected, and it is a baseline for the agents of phase 3.
@@ -75,7 +83,7 @@ One asset until phase 5. The site grows a little with each phase.
   - `MeanReversionAgent` keeps the last `window` mids, sells when the z score of the price is above `entry`, buys below `-entry` and closes its position when the z score is back under `exit`. Limit orders one tick inside the spread.
   - `MarketMakerAgent` keeps a buy and a sell `half_spread` ticks around the mid every step, moved against its inventory by `skew` ticks per unit held.
 - Metrics per agent in `src/analysis/metrics.py`: profit, profit in percent, volatility, Sharpe, Sortino, maximum drawdown, win rate and trade count, from the equity (cash + position x last price) every second. Sharpe and Sortino are per second, not annualised. `trading_equity` leaves out the shares an agent started with, so the noise and value agents are judged on their own trades and not on the move of the price.
-- The mixed market: `default_market(seed, n_momentum=5, n_reversion=5, n_maker=1)` adds the phase 3 agents to the 20 noise and 5 value agents. `tools/run_mixed.py` runs it over many seeds and prints the metrics of each type. Results of 10 seeds of 60 minutes, in `results/maker1/mixed.json` and `results/maker3/mixed.json`. Profit per agent in percent of its starting capital over one hour, on trading equity, mean and deviation over the seeds:
+- The mixed market: `default_market(seed, n_momentum=5, n_reversion=5, n_maker=1)` adds the phase 3 agents to the crowd. `tools/run_mixed.py` runs it over many seeds and prints the metrics of each type. Results of 10 seeds of 60 minutes, in `results/maker1/mixed.json` and `results/maker3/mixed.json`. Profit per agent in percent of its starting capital over one hour, on trading equity, mean and deviation over the seeds:
 
   | Type | 1 market maker | 3 market makers |
   | --- | --- | --- |
@@ -89,7 +97,7 @@ One asset until phase 5. The site grows a little with each phase.
   - Mean reversion wins a little and momentum loses, in every seed. The fundamental has no trend, so moves tend to come back.
   - Noise agents lose in every seed once their starting shares are left out.
   - Value agents are not decided: the deviation over seeds is twice the mean. The fundamental moves little in one hour.
-  - These runs were made on that first market, when the noise and value agents also started with $100,000. The market maker no longer earns like this in the new one. In new runs the percentages of the noise and value agents are far smaller, because their starting capital is larger, so compare them by profit in ticks, which `tools/run_mixed.py` now prints too.
+  - These runs were made on that first market, when the crowd was 20 noise and 5 value agents that also started with $100,000. The market maker no longer earns like this in the new one. In new runs the percentages of the crowd are far smaller, because its starting capital is larger, so compare by profit in ticks, which `tools/run_mixed.py` now prints too.
   - With one market maker the price keeps fat tails (excess kurtosis 5.5, up from 3.6). With three the tails go (-0.1) and the price becomes too regular. The base market for the next phases is the one with one market maker.
 
 ## Exchange rules
@@ -205,3 +213,4 @@ Updated as the project moves.
 - 2026-12-23: the price of the simulated market no longer falls away from the fundamental in long runs: the noise and value agents start with 1,000 times more cash.
 - 2026-12-24: calm and agitated periods in the fundamental of the simulated market, and a smaller error for the value agents.
 - 2026-12-24: finer tick (the stock costs $1,000) and few orders of uneven sizes in the simulated market. The back and forth of the price at 1 second is gone. All four of our agents lose money in it with their old settings.
+- 2026-12-25: the simulated market moves with news, and a new crowd (liquidity, flow and value agents) replaces most of the noise agents. One unit costs $10, so orders can be as small as in BTCUSDT. Our four agents have the same settings as in the paper trading. This market is `sim-v1`.

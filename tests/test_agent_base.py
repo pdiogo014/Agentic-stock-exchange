@@ -1,6 +1,7 @@
 """Step 1 of phase 2: actions, the market view and the agent base class."""
 import dataclasses
 import random
+import statistics
 
 import pytest
 
@@ -217,3 +218,11 @@ def test_with_a_tail_most_orders_are_small_and_a_few_hold_much_of_the_volume():
 
 def test_a_smaller_tail_gives_more_large_orders():
     assert sum(q >= 20 for q in sizes(200, 1.1)) > sum(q >= 20 for q in sizes(200, 2.0))
+
+
+def test_scale_multiplies_the_sizes():
+    rng = random.Random(1)
+    drawn = [draw_quantity(rng, 20_000, 1.3, scale=500) for _ in range(5_000)]
+    assert min(drawn) == 500
+    assert max(drawn) == 20_000
+    assert statistics.median(drawn) == pytest.approx(500 * 2 ** (1 / 1.3), rel=0.05)

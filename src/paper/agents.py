@@ -1,10 +1,10 @@
 """Our four agents on the real BTCUSDT market, with their settings in basis points
 of the price and in dollars.
 
-The agents count in ticks and units. In the simulated market, at $100, one tick is one
-basis point and one unit is $100. On BTCUSDT a tick is one cent and a unit is
-0.00001 BTC, so the same numbers would quote a thousand times too close and trade $9 at
-a time. Here every setting is given as a share of the price or as a dollar amount, and
+The agents count in ticks and units. Their default settings are for a market at $100
+where one tick is one basis point and one unit is $100. On BTCUSDT a tick is one cent
+and a unit is 0.00001 BTC, so the same numbers would quote a thousand times too close
+and trade $9 at a time. Here every setting is given as a share of the price or as a dollar amount, and
 turned into ticks and units at the current price. rescale() does it again when the
 price has moved, without touching what the agents remember.
 """
@@ -16,7 +16,8 @@ from src.feed.binance import PRICE_SCALE, QTY_SCALE
 
 BPS = 10_000
 
-# The simulated market's defaults, at $100: 1 tick = 1 basis point, 1 unit = $100.
+# The defaults of the agents, at $100: 1 tick = 1 basis point, 1 unit = $100. The simulated
+# market has the same settings (see src/market/scenario.py).
 MAKER_HALF_SPREAD_BPS = 2
 MAKER_SKEW_BPS_AT_LIMIT = 10  # 0.05 ticks per unit * 200 units
 MAKER_QUOTE_USD = 1_000

@@ -265,11 +265,15 @@ def test_summary_price_must_be_last_or_mid():
 
 
 def test_mid_removes_the_bid_ask_bounce():
-    sim = default_market(seed=1)
-    sim.run(5_000)
-    last = summary(sim.recorder.snapshots, every=10, price="last")
-    mid = summary(sim.recorder.snapshots, every=10, price="mid")
-    assert mid["acf_returns"] > last["acf_returns"]
+    # the mid barely moves, and each trade is at the bid or at the ask
+    rng = random.Random(1)
+    snaps = []
+    mid = 100_000
+    for _ in range(2_000):
+        mid += rng.choice((-1, 0, 1))
+        snaps.append(snap(mid - 5, mid + 5, mid + rng.choice((-5, 5))))
+    assert summary(snaps, every=1, price="last")["acf_returns"] < -0.4
+    assert abs(summary(snaps, every=1, price="mid")["acf_returns"]) < 0.1
 
 
 def test_summary_skips_steps_before_the_first_trade():

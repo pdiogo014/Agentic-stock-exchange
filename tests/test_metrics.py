@@ -263,10 +263,10 @@ def test_metrics_of_agents_in_a_market():
         sim.add_agent(MomentumAgent(f"mom{i}"), cash=CASH)
     sim.run(3000)
     snaps = sim.recorder.snapshots
-    for agent_id in ["noise0", "value0", "mom0"]:
+    for agent_id in ["flow0", "value0", "mom0"]:
         m = agent_metrics(snaps, agent_id)
         eq = equity(snaps, agent_id)[::10]
         assert m["profit"] == eq[-1] - eq[0]
         assert 0.0 <= m["max_drawdown"] < 1.0
         assert m["volatility"] >= 0.0
-    assert agent_metrics(snaps, "noise0")["trades"] > 0
+    assert agent_metrics(snaps, "flow0")["trades"] > 0

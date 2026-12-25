@@ -1,13 +1,13 @@
 """The simulated market, live: the phase 3 market run at the speed of the clock, turned
 into frames for the site, and saved to disk so it carries on after a restart.
 
-The market is the default one (noise and value traders around a fundamental value)
+The market is the default one (a crowd of traders around a fundamental value)
 with our four agents in it. Only trades with one of our agents are kept and shown; the
 others move the price and the volume. Times are real epoch milliseconds, so the site
 draws the simulated market on the same clock as the real one.
 
-Units: the engine keeps prices in ticks of $0.01 and quantities in shares. Frames are in
-dollars and shares, like the rest of the site.
+Units: the engine keeps prices in ticks of $0.0001 and quantities in whole units. Frames
+are in dollars and units, like the rest of the site.
 """
 import pickle
 from collections import deque
@@ -17,25 +17,19 @@ from src.agents.market_maker import MarketMakerAgent
 from src.agents.mean_reversion import MeanReversionAgent
 from src.agents.momentum import MomentumAgent
 from src.agents.noise import NoiseAgent
-from src.agents.value import ValueAgent
-from src.exchange.exchange import Exchange
-from src.market.fundamental import Fundamental
 from src.market.scenario import (
     CASH,
-    CROWD_ACT,
-    CROWD_CASH,
-    CROWD_MAX,
-    CROWD_TAIL,
-    POSITION,
-    REGIMES,
-    SIGMA,
+    MAKER,
+    MOMENTUM,
+    NOISE,
+    REVERSION,
     START_PRICE,
-    VALUE_ERROR,
+    TICKS_PER_DOLLAR,
+    crowd_market,
 )
-from src.market.simulation import Simulation
 
 ASSET = "SIM"
-TICK = 0.01  # dollars per tick
+TICK = 1 / TICKS_PER_DOLLAR  # dollars per tick
 INTERVALS = {"1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
 KEEP_BARS = 1000  # candles kept per size, like the real market
 KEEP_TRADES = 500  # trades of our agents kept for a page that connects
@@ -73,28 +67,19 @@ OURS = {
 
 
 def dollars(ticks):
-    """Ticks to dollars, to the cent: 10025 -> 100.25."""
-    return round(ticks * TICK, 2)
+    """Ticks to dollars, to the tick: 100250 -> 10.025."""
+    return round(ticks * TICK, 4)
 
 
-def build_market(seed, start_ms, n_noise=20, n_value=5):
-    """The default market (see scenario.default_market) with our four agents, its clock
-    at start_ms. The crowd starts with CROWD_CASH and shares; our agents with cash only, so
-    each of them starts with CASH and its profit is its equity less CASH. No recorder:
-    the market runs for months and keeps nothing it does not need."""
-    fundamental = Fundamental(mean=START_PRICE, kappa=0, sigma=SIGMA, seed=seed + 1000, regimes=REGIMES)
-    sim = Simulation(Exchange(taker_fee_bps=1, maker_fee_bps=0), initial_price=START_PRICE, seed=seed, fundamental=fundamental)
-    sim.time_ms = start_ms
-    for i in range(n_noise):
-        noise = NoiseAgent(f"noise{i}", p_act=CROWD_ACT, max_quantity=CROWD_MAX, tail=CROWD_TAIL)
-        sim.add_agent(noise, cash=CROWD_CASH, position=POSITION)
-    for i in range(n_value):
-        value = ValueAgent(f"value{i}", fundamental, p_act=CROWD_ACT, obs_sigma=VALUE_ERROR, max_quantity=CROWD_MAX, tail=CROWD_TAIL)
-        sim.add_agent(value, cash=CROWD_CASH, position=POSITION)
-    sim.add_agent(MomentumAgent("momentum"), cash=CASH)
-    sim.add_agent(MeanReversionAgent("mean_reversion"), cash=CASH)
-    sim.add_agent(MarketMakerAgent("market_maker"), cash=CASH)
-    sim.add_agent(NoiseAgent("noise_1", p_act=CROWD_ACT), cash=CASH)
+def build_market(seed, start_ms):
+    """crowd_market (see scenario.py) with our four agents, its clock at start_ms. Our agents
+    start with cash only, so each of them starts with CASH and its profit is its equity
+    less CASH. No recorder: the market runs for months and keeps nothing it does not need."""
+    sim = crowd_market(seed, start_ms)
+    sim.add_agent(MomentumAgent("momentum", **MOMENTUM), cash=CASH)
+    sim.add_agent(MeanReversionAgent("mean_reversion", **REVERSION), cash=CASH)
+    sim.add_agent(MarketMakerAgent("market_maker", **MAKER), cash=CASH)
+    sim.add_agent(NoiseAgent("noise_1", **NOISE), cash=CASH)
     return sim
 
 
@@ -141,7 +126,7 @@ class Book:
             return None
         done = {
             "side": "long" if before > 0 else "short", "qty": self.peak,
-            "entry_t": self.opened, "entry_price": round(self.entry, 2),
+            "entry_t": self.opened, "entry_price": round(self.entry, 4),
             "exit_t": t, "exit_price": price, "pnl": round(self.trip_pnl, 2),
         }
         self.closed += 1
@@ -161,11 +146,12 @@ class LiveMarket:
 
     def __init__(self, seed=1, start_ms=0):
         self.sim = build_market(seed, start_ms)
+        self.ticks_per_dollar = TICKS_PER_DOLLAR  # saved with the market, see load
         self.books = {name: Book() for name in OURS}
         self.next_id = 1
         self.volume = 0
         self.window = deque()  # (time, quantity) of the last WINDOW_MS
-        self.tape = deque(maxlen=TAPE)  # [time, dollars, shares, side], newest last
+        self.tape = deque(maxlen=TAPE)  # [time, dollars, units, side], newest last
         self.candles = {key: [] for key in INTERVALS}
         self.trades = deque(maxlen=KEEP_TRADES)  # trades with one of ours, oldest first
         self.closed = {name: deque(maxlen=KEEP_CLOSED) for name in OURS}
@@ -345,11 +331,11 @@ class LiveMarket:
             profit = equity - dollars(CASH)
             unrealized = b.unrealized(mark)
             out[name] = {
-                "initial_capital": dollars(CASH), "cash": dollars(account.cash), "equity": round(equity, 2),
+                "initial_capital": dollars(CASH), "cash": round(dollars(account.cash), 2), "equity": round(equity, 2),
                 "profit": round(profit, 2), "trades": b.closed,
                 "positions": {ASSET: {
                     "side": "flat" if b.qty == 0 else ("long" if b.qty > 0 else "short"),
-                    "qty": abs(b.qty), "entry": round(b.entry, 2) if b.qty else None,
+                    "qty": abs(b.qty), "entry": round(b.entry, 4) if b.qty else None,
                     "unrealized_pnl": round(unrealized, 2),
                     # fees are in the profit but not in the average cost, so they go here
                     "realized_pnl": round(profit - unrealized, 2),
@@ -397,12 +383,18 @@ class LiveMarket:
     @staticmethod
     def load(path):
         """The market saved at path, or None if there is none. Only files this program
-        wrote: pickle runs code from the file."""
+        wrote: pickle runs code from the file.
+
+        A file saved when a tick was $0.01 cannot go on: its prices would be read as 100
+        times smaller. It is refused, so that the server never shows wrong prices or writes
+        over the file."""
         path = Path(path)
         if not path.exists():
             return None
         with path.open("rb") as f:
             market = pickle.load(f)
+        if getattr(market, "ticks_per_dollar", 100) != TICKS_PER_DOLLAR:
+            raise ValueError(f"{path} was saved with another tick size: move it away to start a new market")
         for book in market.books.values():  # files saved before open_ids became a set
             book.open_ids = set(book.open_ids)
         fundamental = market.sim.fundamental

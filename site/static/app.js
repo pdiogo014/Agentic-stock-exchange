@@ -5,7 +5,7 @@
 
 // ---------- settings ----------
 const ASSET_FORMAT = {
-  SIM: { priceDecimals: 2, qtyDecimals: 0, tag: "simulated", market: "Simulated", groups: [0.01, 0.05, 0.1, 1] },
+  SIM: { priceDecimals: 4, qtyDecimals: 0, tag: "simulated", market: "Simulated", groups: [0.0001, 0.0005, 0.001, 0.01] },
   BTCUSDT: { priceDecimals: 2, qtyDecimals: 5, tag: "real feed", market: "Real", groups: [0.01, 0.1, 1, 10] },
 };
 // groups: the price steps the order book can be grouped into, the first is the tick of the market

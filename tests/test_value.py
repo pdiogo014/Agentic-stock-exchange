@@ -251,3 +251,23 @@ def test_value_agents_pull_the_price_to_the_fundamental():
     sim.run(3000)
     prices = [t.price for e in sim.events for t in e.trades]
     assert abs(statistics.mean(prices[-500:]) - 10_100) < 40
+
+
+def test_min_gap_is_too_close_to_trade():
+    near = ValueAgent("v", fixed(1003), p_act=1, obs_sigma=0, min_gap=3)
+    assert near.act(view(open_orders=(4,)), random.Random(1)) == []  # the mid is 1000
+    for value, side in ((1004, Side.BUY), (996, Side.SELL)):
+        sent = submits(ValueAgent("v", fixed(value), p_act=1, obs_sigma=0, min_gap=3), view(), draws=1)
+        assert [(o.side, o.price) for o in sent] == [(side, value)]
+
+
+def test_scale_multiplies_the_sizes_with_a_tail():
+    agent = ValueAgent("v", fixed(1020), p_act=1, obs_sigma=0, max_quantity=1_000, tail=1.1, scale=50)
+    assert min(o.quantity for o in submits(agent, view())) == 50
+
+
+def test_agents_saved_before_scale_and_min_gap_still_run():
+    agent = ValueAgent("v", fixed(1020), p_act=1, obs_sigma=0)
+    for name in ("tail", "scale", "min_gap"):
+        delattr(agent, name)
+    assert len(submits(agent, view(), draws=10)) == 10

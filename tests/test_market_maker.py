@@ -184,4 +184,4 @@ def test_market_maker_trades_in_the_default_market():
     assert account.cash != CASH
     assert abs(account.position) <= 200
     accounts = sim.exchange.accounts.by_agent.values()
-    assert sum(acc.cash for acc in accounts) + sim.exchange.fees == 25 * CROWD_CASH + CASH
+    assert sum(acc.cash for acc in accounts) + sim.exchange.fees == 35 * CROWD_CASH + CASH

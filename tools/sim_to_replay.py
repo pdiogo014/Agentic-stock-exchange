@@ -24,10 +24,10 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.market.scenario import CROWD_CASH, POSITION, START_PRICE, default_market
+from src.market.scenario import CROWD_CASH, POSITION, START_PRICE, TICKS_PER_DOLLAR, default_market
 
 ASSET = "SIM"
-TICK = 0.01  # dollars per tick
+TICK = 1 / TICKS_PER_DOLLAR  # dollars per tick
 STEPS_PER_FRAME = 2  # 100 ms steps, 5 frames per second like the site's replay
 LEVELS = 5
 VOLUME_WINDOW_MS = 60_000
@@ -35,7 +35,7 @@ INTERVALS = ["1m", "5m", "15m", "1h", "4h", "1d"]
 
 
 def dollars(ticks):
-    return round(ticks * TICK, 2)
+    return round(ticks * TICK, 4)
 
 
 def depth(book):

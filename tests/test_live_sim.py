@@ -20,6 +20,7 @@ from src.market.live_sim import (
     LiveMarket,
     bot_of,
     build_market,
+    dollars,
 )
 from src.market.scenario import CASH, CROWD_CASH, POSITION
 
@@ -55,7 +56,7 @@ def test_our_agents_start_with_cash_only():
 def test_the_crowd_starts_with_more_cash_and_shares():
     sim = build_market(1, START)
     crowd = [a.agent_id for a in sim.agents if a.agent_id not in OURS]
-    assert len(crowd) == 25
+    assert len(crowd) == 35
     for agent_id in crowd:
         account = sim.exchange.accounts.get(agent_id)
         assert account.cash == CROWD_CASH
@@ -63,13 +64,13 @@ def test_the_crowd_starts_with_more_cash_and_shares():
 
 
 def test_value_agents_can_buy_after_spending_what_used_to_be_all_their_cash():
-    # with CASH each, they had bought 1,000 shares and had nothing left after about 8
+    # with CASH each, they had spent it all on shares and had nothing left after about 8
     # hours: every buy was refused and the price fell away from the fundamental
     sim = build_market(1, START)
     for i in range(5):
         account = sim.exchange.accounts.get(f"value{i}")
         account.cash -= CASH
-        account.position += 1_000
+        account.position += 10_000
     buys = []
     for _ in range(1_000):
         sim.step()
@@ -167,7 +168,7 @@ def test_tape_is_newest_first_and_short(busy):
 
 def test_profit_is_equity_less_the_starting_cash_and_adds_up(busy):
     for name, ag in busy.agents().items():
-        assert ag["initial_capital"] == CASH / 100
+        assert ag["initial_capital"] == 100_000
         assert ag["profit"] == pytest.approx(ag["equity"] - ag["initial_capital"], abs=0.01)
         p = ag["positions"]["SIM"]
         assert p["realized_pnl"] + p["unrealized_pnl"] == pytest.approx(ag["profit"], abs=0.02), name
@@ -268,6 +269,21 @@ def test_a_file_saved_before_the_regimes_still_runs(tmp_path):
 
 def test_load_without_a_file_is_none(tmp_path):
     assert LiveMarket.load(tmp_path / "nothing.pkl") is None
+
+
+def test_a_file_saved_with_the_old_tick_is_refused_and_kept(tmp_path):
+    # read with the new tick, a price of $1,000.00 would show as $10.0000
+    m = LiveMarket(seed=3, start_ms=START)
+    del m.ticks_per_dollar
+    m.save(tmp_path / "state.pkl")
+    before = (tmp_path / "state.pkl").read_bytes()
+    with pytest.raises(ValueError, match="tick size"):
+        LiveMarket.load(tmp_path / "state.pkl")
+    assert (tmp_path / "state.pkl").read_bytes() == before
+
+
+def test_prices_keep_four_decimals():
+    assert dollars(100_001) == 10.0001
 
 
 # A past for a new market

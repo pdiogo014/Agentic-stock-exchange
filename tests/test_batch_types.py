@@ -10,7 +10,7 @@ from src.analysis.stylized import abs_return_profile, summary
 from src.market.scenario import default_market
 from tools.run_mixed import cell, main
 
-TYPES = {"noise", "value", "momentum", "reversion", "maker"}
+TYPES = {"liquidity", "flow", "value", "momentum", "reversion", "maker"}
 
 
 @pytest.fixture(scope="module")
@@ -43,7 +43,7 @@ def test_rows_are_the_mixed_market(rows):
 def test_agent_counts_can_change():
     rows = measure_types(seeds=[1], steps=600, n_momentum=2, n_reversion=0, n_maker=3)
     types = rows[0]["types"]
-    assert set(types) == {"noise", "value", "momentum", "maker"}
+    assert set(types) == {"liquidity", "flow", "value", "momentum", "maker"}
     assert types["momentum"]["agents"] == 2
     assert types["maker"]["agents"] == 3
 

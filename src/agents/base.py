@@ -59,17 +59,18 @@ class MarketView:
         return self.best_ask - self.best_bid
 
 
-def draw_quantity(rng: random.Random, max_quantity: int, tail: float | None = None) -> int:
+def draw_quantity(rng: random.Random, max_quantity: int, tail: float | None = None, scale: float = 1) -> int:
     """A random order size from 1 to max_quantity.
 
     Without tail every size is as likely as any other. With tail, sizes follow a Pareto
     distribution: most orders are 1 or 2 units and a few are very large, as in real
     markets. The chance of an order of at least q units is about 1 / q ** tail, so the
-    smaller the tail, the more large orders.
+    smaller the tail, the more large orders. scale multiplies them all: with scale 100
+    the smallest order is 100 units. It counts only with a tail.
     """
     if tail is None:
         return rng.randint(1, max_quantity)
-    return min(int(rng.paretovariate(tail)), max_quantity)
+    return min(int(scale * rng.paretovariate(tail)), max_quantity)
 
 
 class Agent(ABC):

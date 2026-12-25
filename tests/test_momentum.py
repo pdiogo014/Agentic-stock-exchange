@@ -216,4 +216,4 @@ def test_momentum_agents_trade_in_the_default_market():
     for i in range(5):
         assert abs(accounts[f"mom{i}"].position) <= 100
     total = sum(acc.cash for acc in accounts.values()) + sim.exchange.fees
-    assert total == 25 * CROWD_CASH + 5 * CASH
+    assert total == 35 * CROWD_CASH + 5 * CASH
