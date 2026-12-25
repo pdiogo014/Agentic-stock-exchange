@@ -39,6 +39,10 @@ class PaperBook:
         self.real = None
         self.orders = {}
 
+    def orders_of(self, agent_id: str) -> dict[int, Order]:
+        """The agent's resting orders by id, oldest first."""
+        return {order_id: order for order_id, order in self.orders.items() if order.agent_id == agent_id}
+
     def best_bid(self) -> int | None:
         """The real best bid, or None before the first book or if it has no bids."""
         if self.real is None:

@@ -91,8 +91,8 @@ class Exchange:
         """Cash promised by the agent's resting buys: price * quantity plus its fee at
         the larger of the two rates, summed."""
         total = 0
-        for order in self.book.orders.values():
-            if order.agent_id == agent_id and order.side == Side.BUY:
+        for order in self.book.orders_of(agent_id).values():
+            if order.side == Side.BUY:
                 cost = order.price * order.quantity
                 total += cost + fee(cost, max(self.taker_fee_bps, self.maker_fee_bps))
         return total
@@ -100,8 +100,8 @@ class Exchange:
     def _resting_sell_units(self, agent_id: str) -> int:
         """Units promised by the agent's resting sells."""
         total = 0
-        for order in self.book.orders.values():
-            if order.agent_id == agent_id and order.side == Side.SELL:
+        for order in self.book.orders_of(agent_id).values():
+            if order.side == Side.SELL:
                 total += order.quantity
         return total
 
@@ -153,10 +153,7 @@ class Exchange:
 
         The buy skips the cash check. Returns the trades (empty if the book had no asks).
         """
-        ids = []
-        for order in self.book.orders.values():
-            if order.agent_id == agent_id:
-                ids.append(order.order_id)
+        ids = list(self.book.orders_of(agent_id))
         for order_id in ids:
             self.book.cancel(order_id)
         account = self.accounts.get(agent_id)
@@ -177,7 +174,7 @@ class Exchange:
         while True:
             restart = False
             for account in self.accounts.by_agent.values():
-                if self._below_maintenance(account):
+                if account.position < 0 and self._below_maintenance(account):
                     trades = self._liquidate(account.agent_id)
                     if trades:
                         restart = True

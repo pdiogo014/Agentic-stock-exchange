@@ -7,6 +7,9 @@ Most tests use the example worked out on paper:
     BIDS   2000 | 12       (#2, then #4)
            1999 | 10       (#1)
 """
+import pickle
+import random
+
 import pytest
 
 from src.exchange.book import OrderBook
@@ -102,3 +105,41 @@ def test_orders_at_same_price_keep_arrival_order(book):
 def test_orders_go_to_the_side_they_belong_to(book):
     assert all(o.side == Side.BUY for level in book.bids.values() for o in level)
     assert all(o.side == Side.SELL for level in book.asks.values() for o in level)
+
+
+# Orders by agent
+
+
+def assert_index(book):
+    """by_agent holds the same orders as orders, split by agent, in the same order."""
+    for agent_id, mine in book.by_agent.items():
+        assert list(mine) == [i for i, o in book.orders.items() if o.agent_id == agent_id]
+    assert sum(len(mine) for mine in book.by_agent.values()) == len(book.orders)
+
+
+def test_orders_of_gives_only_the_orders_of_that_agent(book):
+    book.add(Order(5, "b", Side.BUY, 1990, 1))
+    assert list(book.orders_of("b")) == [2, 5]
+    assert list(book.orders_of("nobody")) == []
+
+
+def test_orders_of_follows_fills_and_cancels():
+    rng = random.Random(3)
+    b = OrderBook()
+    for order_id in range(1, 2000):
+        price = rng.choice([None, *range(95, 106)])
+        b.add(Order(order_id, rng.choice("abc"), rng.choice(list(Side)), price, rng.randint(1, 9)))
+        if rng.random() < 0.3 and b.orders:
+            assert b.cancel(rng.choice(list(b.orders)))
+        assert_index(b)
+    assert b.orders
+
+
+def test_a_book_saved_before_by_agent_still_loads(book):
+    del book.by_agent
+    back = pickle.loads(pickle.dumps(book))
+    assert_index(back)
+    assert list(back.orders_of("d")) == [4]
+    assert back.orders_of("d")[4] is back.bids[2000][1]
+    assert back.cancel(4)
+    assert_index(back)

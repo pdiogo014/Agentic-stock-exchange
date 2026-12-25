@@ -17,9 +17,5 @@ def make_view(exchange: Exchange, agent_id: str, time_ms: int, initial_price: in
     account = exchange.accounts.get(agent_id)
     cash = account.cash
     position = account.position
-    open_orders = []
-    for order_id, order in exchange.book.orders.items():
-        if order.agent_id == agent_id:
-            open_orders.append(order_id)
-    open_orders = tuple(sorted(open_orders))
+    open_orders = tuple(sorted(exchange.book.orders_of(agent_id)))
     return MarketView(time_ms, best_bid, best_ask, last_price, cash, position, open_orders)

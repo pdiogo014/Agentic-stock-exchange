@@ -16,6 +16,30 @@ class OrderBook:
         self.bids = {}
         self.asks = {}
         self.orders = {}    # order_id -> Order, only orders resting in the book
+        self.by_agent = {}  # agent_id -> its part of self.orders
+
+    def __setstate__(self, state) -> None:
+        """Load a book saved to disk. Files saved before by_agent existed get it here."""
+        self.__dict__.update(state)
+        if "by_agent" not in state:
+            self.by_agent = {}
+            for order in self.orders.values():
+                self._remember(order)
+
+    def _remember(self, order: Order) -> None:
+        """Note an order that now rests in the book."""
+        self.orders[order.order_id] = order
+        self.by_agent.setdefault(order.agent_id, {})[order.order_id] = order
+
+    def _forget(self, order: Order) -> None:
+        """Drop an order that left the book."""
+        del self.orders[order.order_id]
+        del self.by_agent[order.agent_id][order.order_id]
+
+    def orders_of(self, agent_id: str) -> dict[int, Order]:
+        """The agent's resting orders by id, oldest first, to read only. They are kept
+        apart for each agent, because every agent asks for its own at every step."""
+        return self.by_agent.get(agent_id, {})
 
     def add(self, order: Order) -> list[Trade]:
         """Match an incoming order and rest what is left.
@@ -49,14 +73,14 @@ class OrderBook:
             resting.quantity -= quantity
             if resting.quantity == 0:
                 queue.popleft()
-                del self.orders[resting.order_id]
+                self._forget(resting)
                 if not queue:
                     del opposite[price]
         if order.quantity > 0 and order.price is not None:
             if order.price not in levels:
                 levels[order.price] = deque()
             levels[order.price].append(order)
-            self.orders[order.order_id] = order
+            self._remember(order)
         return trades
 
     def _best_against(self, order: Order) -> int | None:
@@ -127,7 +151,7 @@ class OrderBook:
         queue.remove(order)
         if not queue:
             del levels[order.price]
-        del self.orders[order_id]
+        self._forget(order)
         return True
 
     def cost_to_fill(self, side: Side, quantity: int) -> tuple[int, int]:
