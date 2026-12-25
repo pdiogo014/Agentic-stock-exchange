@@ -8,9 +8,10 @@ import pytest
 from src.exchange.order import Side
 from src.feed.binance import BookTop, FeedTrade
 from src.feed.book_file import book_line
-from src.paper.backtest import results, run, steps
+from src.paper.backtest import DAY_MS, about, live_rows, rows, run, steps
 from src.paper.live import CASH_USD, PROFIT_EVERY_MS
 from tools.backtest import main
+from tools.paper_result import main as paper_main
 
 PRICE = 9_000_000  # $90,000.00 in cents
 START = 1_800_000_000_000
@@ -107,14 +108,19 @@ def test_the_same_seed_gives_the_same_result():
 # Results
 
 
+def by_agent(market):
+    return {row["strategy"]: row for row in rows(market, "2026-12-22")}
+
+
 def test_results_of_a_market_that_did_nothing():
     market = run([(START, book())], [])
-    out = results(market)
+    out = about(market)
     assert out["start_price"] == out["end_price"] == 90_000.0
     assert (out["fills"], out["fees_usd"]) == (0, 0.0)
-    assert list(out["agents"]) == IDS
-    for row in out["agents"].values():
-        assert (row["profit_usd"], row["profit_pct"], row["max_drawdown"], row["btc"]) == (0.0, 0.0, 0.0, 0.0)
+    assert list(by_agent(market)) == IDS
+    for row in by_agent(market).values():
+        r = row["trader"]
+        assert (r["profit_usd"], r["profit_pct"], r["max_drawdown"], r["btc"], r["trades"]) == (0.0, 0.0, 0.0, 0.0, 0)
 
 
 def test_results_follow_the_equity():
@@ -124,7 +130,7 @@ def test_results_follow_the_equity():
     account.position += 100_000  # 1 BTC given to it
     account.cash -= 9_000_000 * 100_000  # paid at $90,000
     market.price = PRICE * 11 // 10  # the price rises 10 percent
-    row = results(market)["agents"]["momentum"]
+    row = by_agent(market)["momentum"]["trader"]
     assert row["profit_usd"] == pytest.approx(9_000.0)
     assert row["profit_pct"] == pytest.approx(9.0)
     assert row["btc"] == 1.0
@@ -134,29 +140,81 @@ def test_results_use_a_point_a_minute():
     books = [(START + i * 1000, book()) for i in range(3 * PROFIT_EVERY_MS // 1000 + 1)]
     market = run(books, [])
     assert len(market.profit_fine["momentum"]) == 4
-    assert results(market)["agents"]["momentum"]["profit_usd"] == pytest.approx(
-        market.equity("momentum") - CASH_USD, abs=0.01)
+    row = by_agent(market)["momentum"]
+    assert row["trader"]["profit_usd"] == pytest.approx(market.equity("momentum") - CASH_USD, abs=0.01)
+    assert row["hours"] == pytest.approx(0.05)
+
+
+def test_results_count_every_fill():
+    books = [(START + i * 100, book()) for i in range(700)]
+    trades = [trade(i, START + i * 100 - 50, PRICE + 10_000 * (-1) ** i) for i in range(1, 700)]
+    market = run(books, trades)
+    found = by_agent(market).values()
+    assert market.fills > 500
+    assert sum(row["trader"]["trades"] for row in found) == market.fills
+    assert sum(row["trader"]["traded_usd"] for row in found) > 0
+
+
+# The live paper market
+
+
+def test_live_rows_are_the_whole_days():
+    market = run([(START, book())], [])
+    day = START - START % DAY_MS + DAY_MS  # the first midnight after START
+    minutes = [(day - 3_600_000 + i * 60_000, 10.0 * i) for i in range(60 * 26)]  # 1 h, 24 h, 1 h
+    for name in market.books:
+        market.profit_fine[name].clear()
+        market.profit_fine[name].extend(minutes)
+    out = live_rows(market)
+    assert [row["strategy"] for row in out] == IDS
+    assert {row["unit"] for row in out} == {"2027-01-16"}
+    assert out[0]["trader"]["profit_usd"] == 14_390.0  # 1439 steps of $10
+    assert out[0]["hours"] == pytest.approx(1439 / 60)
+
+
+def test_the_paper_script_writes_the_same_shape(tmp_path):
+    market = run([(START, book())], [])
+    day = START - START % DAY_MS
+    for name in market.books:
+        market.profit_fine[name].extend((day + i * 60_000, 0.0) for i in range(1440))
+        market.profit_fine[name].popleft()
+    market.save(tmp_path / "state.pkl")
+    result = paper_main(["--state", str(tmp_path / "state.pkl"), "--out", str(tmp_path)])
+    assert result["source"] == "paper"
+    path = tmp_path / "paper" / "result.json"
+    assert result == json.loads(path.read_text())
+    # a day that the state no longer has stays in the file
+    old = [{**row, "unit": "2026-01-01"} for row in result["rows"]]
+    path.write_text(json.dumps({**result, "rows": old}))
+    again = paper_main(["--state", str(tmp_path / "state.pkl"), "--out", str(tmp_path)])
+    assert {row["unit"] for row in again["rows"]} == {"2026-01-01", result["rows"][0]["unit"]}
 
 
 # The script
 
 
-def test_the_script_writes_the_results(tmp_path):
-    books_dir = tmp_path / "books"
-    books_dir.mkdir()
-    with gzip.open(books_dir / "2026-12-22.jsonl.gz", "wt") as f:
+def write_day(tmp_path, day, start):
+    for folder in ("books", "trades"):
+        (tmp_path / folder).mkdir(exist_ok=True)
+    with gzip.open(tmp_path / "books" / f"{day}.jsonl.gz", "wt") as f:
         for i in range(50):
-            f.write(book_line(START + i * 100, book()) + "\n")
-    trades_dir = tmp_path / "trades"
-    trades_dir.mkdir()
-    with zipfile.ZipFile(trades_dir / "BTCUSDT-trades-2026-12-22.zip", "w") as z:
-        z.writestr("BTCUSDT-trades-2026-12-22.csv", f"1,90000.00,0.01000,900.0,{(START + 150) * 1000},True,True\n")
-    table = main(["--days", "2026-12-22", "--books", str(books_dir), "--trades", str(trades_dir),
-                  "--out", str(tmp_path / "out")])
-    saved = json.loads((tmp_path / "out" / "backtest.json").read_text())
-    assert saved == json.loads(json.dumps(table))
-    assert saved["days"] == ["2026-12-22"]
-    assert list(saved["agents"]) == IDS
+            f.write(book_line(start + i * 100, book()) + "\n")
+    with zipfile.ZipFile(tmp_path / "trades" / f"BTCUSDT-trades-{day}.zip", "w") as z:
+        z.writestr(f"BTCUSDT-trades-{day}.csv", f"1,90000.00,0.01000,900.0,{(start + 150) * 1000},True,True\n")
+
+
+def test_the_script_writes_the_results(tmp_path):
+    write_day(tmp_path, "2026-12-22", START)
+    write_day(tmp_path, "2026-12-23", START + DAY_MS)
+    result = main(["--days", "2026-12-23", "2026-12-22", "--books", str(tmp_path / "books"),
+                   "--trades", str(tmp_path / "trades"), "--out", str(tmp_path / "out")])
+    saved = json.loads((tmp_path / "out" / "backtest" / "result.json").read_text())
+    assert saved == json.loads(json.dumps(result))
+    assert (saved["source"], saved["unit"], saved["market"]) == ("backtest", "day", "BTCUSDT")
+    assert [p["strategy"] for p in saved["points"]] == IDS
+    assert saved["points"][0]["profit_per_hour"]["n"] == 2
+    assert saved["differences"] == []
+    assert list(saved["config"]["markets"]) == ["2026-12-22", "2026-12-23"]
 
 
 def test_the_script_stops_without_the_books(tmp_path):

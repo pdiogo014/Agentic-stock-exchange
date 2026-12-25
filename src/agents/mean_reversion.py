@@ -1,7 +1,8 @@
 """The mean reversion agent: sells when the price is far above its recent average,
 buys when it is far below."""
 import random
-import statistics
+
+import numpy as np
 
 from src.agents.base import Action, Agent, Cancel, MarketView, Submit
 from src.exchange.order import Side
@@ -60,10 +61,11 @@ class MeanReversionAgent(Agent):
             return []
         if view.best_bid is None or view.best_ask is None:
             return []
-        deviation = statistics.pstdev(self.history)
+        history = np.array(self.history)
+        deviation = history.std()
         if deviation == 0:
             return []
-        z = (self.history[-1] - statistics.mean(self.history)) / deviation
+        z = (self.history[-1] - history.mean()) / deviation
 
         if z > self.entry:
             side = Side.SELL

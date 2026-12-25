@@ -125,6 +125,20 @@ def win_rate(rets):
     return count / len(non_zero)
     
 
+def curve_metrics(values):
+    """The metrics of a curve of equity in dollars with one value a minute. The result files
+    use these for the simulated and the real market, so the two can be compared."""
+    rets = simple_returns(values)
+    return {
+        "profit_usd": round(profit(values), 2),
+        "profit_pct": profit_pct(values),
+        "max_drawdown": max_drawdown(values),
+        "sharpe": sharpe(rets),
+        "sortino": sortino(rets),
+        "win_rate": win_rate(rets),
+    }
+
+
 def trade_count(snapshots, agent_id):
     """Trades the agent was in, its own and forced buy ins. Each trade counts once."""
     count = 0

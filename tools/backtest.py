@@ -7,8 +7,6 @@ used. A day can only be run once Binance has published it, the day after.
 Usage: uv run python tools/backtest.py --days 2026-12-22 [2026-12-23 ...] [--seed 1]
 """
 import argparse
-import itertools
-import json
 import pathlib
 import sys
 import time
@@ -16,49 +14,53 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from src.experiment.result import commit, make_result, write_json
 from src.feed.book_file import iter_book_file
 from src.feed.trades_file import read_trades_file, trades_file
-from src.paper.backtest import results, run
+from src.paper.backtest import about, rows, run
 
 
 def main(argv=None):
-    """Run the days in order as one market, write backtest.json in --out and print a table.
+    """Run each day as a market of its own, with new agents and new cash, so the days can
+    be compared and averaged. Write backtest/result.json in --out, in the shape of
+    src/experiment/result.py, and print a table.
 
     argv: the options as a list, for tests. None reads them from the command line.
     """
     parser = argparse.ArgumentParser(description="Our agents on past days of real BTCUSDT.")
-    parser.add_argument("--days", nargs="+", required=True, help="days as YYYY-MM-DD, in order")
+    parser.add_argument("--days", nargs="+", required=True, help="days as YYYY-MM-DD")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--books", default="data/book/btcusdt")
     parser.add_argument("--trades", default="data/trades/btcusdt")
     parser.add_argument("--out", default="results")
     args = parser.parse_args(argv)
 
-    book_paths = [pathlib.Path(args.books) / f"{day}.jsonl.gz" for day in args.days]
-    for path in book_paths:
+    days = sorted(set(args.days))
+    book_paths = {day: pathlib.Path(args.books) / f"{day}.jsonl.gz" for day in days}
+    for path in book_paths.values():
         if not path.exists():
             parser.error(f"no recorded books: {path}")
-    trade_paths = [trades_file(day, args.trades) for day in args.days]
 
-    books = itertools.chain.from_iterable(iter_book_file(p) for p in book_paths)
-    trades = itertools.chain.from_iterable(read_trades_file(p) for p in trade_paths)
-    began = time.monotonic()
-    market = run(books, trades, seed=args.seed)
-    if market is None:
-        parser.error("no book with both sides")
+    all_rows = []
+    markets = {}
+    for day in days:
+        began = time.monotonic()
+        market = run(iter_book_file(book_paths[day]), read_trades_file(trades_file(day, args.trades)), seed=args.seed)
+        if market is None:
+            parser.error(f"no book with both sides on {day}")
+        info = markets[day] = about(market)
+        all_rows += rows(market, day)
+        print(f"{day}: ${info['start_price']:.2f} to ${info['end_price']:.2f}, {info['fills']} fills, "
+              f"${info['fees_usd']:.2f} in fees, {time.monotonic() - began:.0f} s", flush=True)
 
-    table = {"days": args.days, "seed": args.seed, **results(market)}
-    out = pathlib.Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    with open(out / "backtest.json", "w") as f:
-        json.dump(table, f, indent=2)
-
-    print(f"{', '.join(args.days)}: ${table['start_price']:.2f} to ${table['end_price']:.2f}, "
-          f"{table['fills']} fills, ${table['fees_usd']:.2f} in fees, {time.monotonic() - began:.0f} s")
-    for name, row in table["agents"].items():
-        print(f"{name:15} {row['profit_usd']:>10.2f} $  {row['profit_pct']:>7.3f} %  "
-              f"drawdown {row['max_drawdown'] * 100:.3f} %  btc {row['btc']:.5f}")
-    return table
+    config = {"days": days, "seed": args.seed, "markets": markets}
+    result = make_result("backtest", "backtest", "BTCUSDT", config, "day", all_rows, commit())
+    write_json(pathlib.Path(args.out) / "backtest" / "result.json", result)
+    for row in all_rows:
+        r = row["trader"]
+        print(f"{row['unit']}  {row['strategy']:15} {r['profit_usd']:>10.2f} $  {r['profit_pct']:>7.3f} %  "
+              f"drawdown {r['max_drawdown'] * 100:.3f} %  btc {r['btc']:.5f}")
+    return result
 
 
 if __name__ == "__main__":

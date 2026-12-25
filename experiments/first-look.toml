@@ -1,0 +1,12 @@
+# A small first run, to try the whole chain. Not enough seeds for a conclusion.
+question = "Does 5 minute mean reversion keep a profit when it is 1 second slower than its rivals?"
+market = "sim-v1"
+hours = 4
+warmup_minutes = 10
+seeds = [1, 30]
+delays_ms = [1000]
+rivals = 5
+
+[strategies.reversion_5m]
+kind = "reversion"
+window = 3000

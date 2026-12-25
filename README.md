@@ -8,7 +8,7 @@ The site in `site/` is the way to watch it: two markets (a simulated asset, SIM,
 
 Can an individual trader keep an edge when competing with faster agents, and under which conditions is it lost?
 
-The fast agents stand for a quant firm with servers next to the exchange: they see the market and reach the order book sooner. The individual trader is slower, and may use several strategies, each holding its positions for a different length of time. Finding that no edge survives is also a valid answer. Each agent can be given its own delays (see "Delays"), but no experiment has used them yet.
+The fast agents stand for a quant firm with servers next to the exchange: they see the market and reach the order book sooner. The individual trader is slower, and may use several strategies, each holding its positions for a different length of time. Finding that no edge survives is also a valid answer. Each agent can be given its own delays (see "Delays"), and an experiment compares the same strategy with and without them (see "Experiments").
 
 The metrics are fixed before looking at any result, so the conclusion cannot be picked afterwards: profit (absolute and in percent of starting capital), volatility, Sharpe ratio, Sortino ratio and maximum drawdown, plus win rate and trade counts. Formulas are in the project plan.
 
@@ -115,6 +115,30 @@ An example with both. A cheap sell order appears at 0 ms. The slow agent sees it
 - **Each agent has its own random generator**, made from the seed and its id. Adding an agent does not change the luck of the others, so two runs with the same seed can be compared one to one.
 - A value agent reads the fundamental directly, and `see_ms` does not delay that. The crowd has no delay.
 
+## Experiments
+
+An experiment asks whether a strategy still makes money when it is slower than the others. It is one file in `experiments/`, with the strategies, the delays, the number of rivals, the hours and the seeds. Every strategy runs at every delay in four conditions, on the same seeds:
+
+| | Trader | Rivals with the same strategy |
+| --- | --- | --- |
+| A | no delay | none |
+| B | delay | none |
+| C | delay | same delay |
+| D | delay | no delay |
+
+- **The differences.** B less A is the effect of being slow, C less B of having rivals, D less C of the rivals being faster. They are made inside each seed. If seed 1 gives $100 in A and $80 in B, and seed 2 gives $1,000 and $980, the effect is $20 less in both, even though the seeds are very different.
+- **The measure** is the mean profit per hour after fees, with the interval that holds the true mean 95 times in 100.
+- **The verdict** follows a rule fixed before any result. If the whole interval is above zero, the edge survives. If it is all below zero, it does not. If zero is inside, the edge is not shown.
+- **The delay** is the total: half is to see the market and half to send orders.
+
+```
+uv run python tools/experiment.py experiments/first-look.toml --workers 3
+```
+
+It writes `results/NAME/result.json`, with the commit and the settings needed to run it again. If it is stopped, the same command goes on from there. It refuses to mix runs made by different code or settings.
+
+The backtest and the live paper trading (`tools/paper_result.py`) write the same format, with one row per day instead of one per seed. The format is explained in `src/experiment/result.py`.
+
 ## Exchange rules
 
 Close to a real margin account, kept simple. Prices and cash are integers, in ticks.
@@ -157,7 +181,7 @@ Each step goes to `PaperMarket.tick`, the same call the live server makes: first
 
 **What it does not show.** The rules are those of paper trading: our orders never move the real market, they arrive with no delay, and a resting order fills only on a trade strictly better than its price. So the results are a fair comparison between our agents, not what real money would have made.
 
-**What comes out.** For each agent: the profit in dollars and percent, the largest fall from a peak, the sharpe, sortino and win rate of the returns from one minute to the next, and the BTC held at the end. Also the start and end prices, our fills and the fees we paid. They are printed and saved to `results/backtest.json`.
+**What comes out.** Each day is a market of its own: the agents start it with new cash, so the days can be averaged. For each agent and day: the profit in dollars and percent, the largest fall from a peak, the sharpe, sortino and win rate of the returns from one minute to the next, and the BTC held at the end. Also the start and end prices, our fills and the fees we paid. They are printed and saved to `results/backtest/result.json`, in the same format as an experiment (see "Experiments").
 
 The code is in `src/feed/trades_file.py` (reading Binance's files), `src/paper/backtest.py` (pairing books and trades, running, measuring) and `tools/backtest.py` (the script). It runs on the server, where the books are:
 
@@ -174,6 +198,7 @@ src/paper/       paper trading against the real book
 src/agents/      noise, rules, RL, LLM
 src/envs/        Gymnasium environment
 src/analysis/    metrics, bootstrap, plots
+src/experiment/  experiments: settings, runs, statistics, result files
 tests/           tests for the engine and the agents
 experiments/     one config file per experiment
 results/         simulation logs and final tables
@@ -230,3 +255,4 @@ Updated as the project moves.
 - 2026-12-24: finer tick (the stock costs $1,000) and few orders of uneven sizes in the simulated market. The back and forth of the price at 1 second is gone. All four of our agents lose money in it with their old settings.
 - 2026-12-25: the simulated market moves with news, and a new crowd (liquidity, flow and value agents) replaces most of the noise agents. One unit costs $10, so orders can be as small as in BTCUSDT. Our four agents have the same settings as in the paper trading. This market is `sim-v1`.
 - 2026-12-25: delays to see the market and to send orders, for each agent. Each agent now has its own random generator, so a seed no longer gives the same run as before this date.
+- 2026-12-25: experiments. One file describes each one, `tools/experiment.py` runs it on many seeds and saves means with their intervals. The backtest and the paper trading now save the same format. No experiment has been run for a conclusion yet.

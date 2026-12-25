@@ -14,3 +14,5 @@ data/
 # written on the server by the strategy program
 site/static/strategy/live.*
 site/static/strategy/prices.*
+# the finished runs of an experiment while it goes on; result.json has them all
+results/*/runs.jsonl
