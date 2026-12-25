@@ -29,9 +29,11 @@ Action = Submit | Cancel
 class MarketView:
     """What one agent sees at one moment. Built by the simulation, read only.
 
-    time_ms: simulated time of this view, in milliseconds.
+    time_ms: the time now, in milliseconds. An agent with a delay sees older data.
     last_price: last trade price, or the initial price before the first trade.
     open_orders: ids of this agent's resting orders, oldest first.
+    pending: actions this agent sent and whose result it has not seen yet, oldest first.
+    Always empty for an agent with no delay.
     """
 
     time_ms: int
@@ -41,6 +43,7 @@ class MarketView:
     cash: int
     position: int
     open_orders: tuple[int, ...]
+    pending: tuple[Action, ...] = ()
 
     def mid(self) -> int | None:
         """Midpoint of best bid and best ask. None if a side is empty.
@@ -84,6 +87,6 @@ class Agent(ABC):
     def act(self, view: MarketView, rng: random.Random) -> list[Action]:
         """Decide what to do now. Returns the actions, or an empty list to do nothing.
 
-        rng is the simulation's random generator. Agents use it and nothing else
+        rng is this agent's own random generator. Agents use it and nothing else
         for chance, so the same seed gives the same run.
         """

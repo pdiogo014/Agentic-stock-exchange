@@ -8,7 +8,7 @@ The site in `site/` is the way to watch it: two markets (a simulated asset, SIM,
 
 Can an individual trader keep an edge when competing with faster agents, and under which conditions is it lost?
 
-The fast agents stand for a quant firm with servers next to the exchange: they see the market and reach the order book sooner. The individual trader is slower, and may use several strategies, each holding its positions for a different length of time. Finding that no edge survives is also a valid answer. All agents have the same speed for now.
+The fast agents stand for a quant firm with servers next to the exchange: they see the market and reach the order book sooner. The individual trader is slower, and may use several strategies, each holding its positions for a different length of time. Finding that no edge survives is also a valid answer. Each agent can be given its own delays (see "Delays"), but no experiment has used them yet.
 
 The metrics are fixed before looking at any result, so the conclusion cannot be picked afterwards: profit (absolute and in percent of starting capital), volatility, Sharpe ratio, Sortino ratio and maximum drawdown, plus win rate and trade counts. Formulas are in the project plan.
 
@@ -99,6 +99,21 @@ One asset until phase 5. The site grows a little with each phase.
   - Value agents are not decided: the deviation over seeds is twice the mean. The fundamental moves little in one hour.
   - These runs were made on that first market, when the crowd was 20 noise and 5 value agents that also started with $100,000. The market maker no longer earns like this in the new one. In new runs the percentages of the crowd are far smaller, because its starting capital is larger, so compare by profit in ticks, which `tools/run_mixed.py` now prints too.
   - With one market maker the price keeps fat tails (excess kurtosis 5.5, up from 3.6). With three the tails go (-0.1) and the price becomes too regular. The base market for the next phases is the one with one market maker.
+
+## Delays
+
+Each agent can have two delays, set when it joins the market with `sim.add_agent(agent, cash, see_ms=300, send_ms=200)`:
+
+- **`see_ms`, to see.** The agent sees the market, and its own account, as they were 300 ms ago.
+- **`send_ms`, to send.** Its orders and cancels reach the exchange 200 ms after it decides. They are checked and matched when they arrive, so the order it wanted to take may be gone.
+
+An example with both. A cheap sell order appears at 0 ms. The slow agent sees it at 300 ms and its buy arrives at 500 ms. An agent with no delay takes it at 100 ms, or at once if it acts after the seller in that step.
+
+- **What it does not know yet.** `view.pending` lists the actions an agent sent and whose result it has not seen. Our rule agents wait while it is not empty. Without this a slow market maker sends new quotes every step, on top of others it does not know about.
+- **The smallest delay is one step, 100 ms.** 1 ms and 100 ms are the same here, so the difference between a very fast firm and a fast one cannot be studied.
+- **Delays count time, not steps**, so they also hold in the recorded real market, which has gaps.
+- **Each agent has its own random generator**, made from the seed and its id. Adding an agent does not change the luck of the others, so two runs with the same seed can be compared one to one.
+- A value agent reads the fundamental directly, and `see_ms` does not delay that. The crowd has no delay.
 
 ## Exchange rules
 
@@ -214,3 +229,4 @@ Updated as the project moves.
 - 2026-12-24: calm and agitated periods in the fundamental of the simulated market, and a smaller error for the value agents.
 - 2026-12-24: finer tick (the stock costs $1,000) and few orders of uneven sizes in the simulated market. The back and forth of the price at 1 second is gone. All four of our agents lose money in it with their old settings.
 - 2026-12-25: the simulated market moves with news, and a new crowd (liquidity, flow and value agents) replaces most of the noise agents. One unit costs $10, so orders can be as small as in BTCUSDT. Our four agents have the same settings as in the paper trading. This market is `sim-v1`.
+- 2026-12-25: delays to see the market and to send orders, for each agent. Each agent now has its own random generator, so a seed no longer gives the same run as before this date.

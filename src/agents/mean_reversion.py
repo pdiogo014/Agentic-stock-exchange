@@ -46,12 +46,15 @@ class MeanReversionAgent(Agent):
         buys, and under exit it closes its position towards zero. Orders are limits one
         tick inside the spread, so it never crosses a spread wider than one tick. A new
         order cancels its open orders first. Nothing is sent if a side of the book is
-        empty or the price has not moved (deviation 0).
+        empty, the price has not moved (deviation 0), or the result of an earlier order is
+        still on its way.
         """
         self.history.append(self._reference(view))
         if len(self.history) > self.window:
             self.history.pop(0)
         if len(self.history) < self.window:
+            return []
+        if view.pending:
             return []
         if rng.random() >= self.p_act:
             return []

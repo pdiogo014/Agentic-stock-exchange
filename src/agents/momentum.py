@@ -42,12 +42,15 @@ class MomentumAgent(Agent):
         The price is kept every step, even when the agent does not act. Signal = newest
         price minus the price lookback steps ago. Above threshold it buys, below
         -threshold it sells, only if the other side of the book has orders. The quantity
-        is cut so the position stays within max_position, long or short.
+        is cut so the position stays within max_position, long or short. While the result of
+        an earlier order is still on its way, it waits.
         """
         self.history.append(self._reference(view))
         if len(self.history) > self.lookback + 1:
             self.history.pop(0)
         if len(self.history) < self.lookback + 1:
+            return []
+        if view.pending:
             return []
         if rng.random() >= self.p_act:
             return []

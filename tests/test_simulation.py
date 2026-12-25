@@ -113,11 +113,14 @@ def test_add_agent_keeps_the_agent():
     assert sim.agents == [ana, rui]
 
 
-def test_agent_gets_the_simulation_rng():
+def test_each_agent_keeps_its_own_rng():
     sim = make_sim()
     ana = add(sim, Scripted("ana"))
+    rui = add(sim, Scripted("rui"))
     sim.run(2)
-    assert all(rng is sim.rng for rng in ana.rngs)
+    assert ana.rngs[0] is ana.rngs[1]
+    assert rui.rngs[0] is rui.rngs[1]
+    assert ana.rngs[0] is not rui.rngs[0]
 
 
 def test_view_uses_initial_price_before_any_trade():

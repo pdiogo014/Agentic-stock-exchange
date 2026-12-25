@@ -28,7 +28,13 @@ class MarketMakerAgent(Agent):
         return view.last_price
 
     def act(self, view: MarketView, rng: random.Random) -> list[Action]:
-        """Cancel the old quotes and post a new buy and sell around the skewed centre."""
+        """Cancel the old quotes and post a new buy and sell around the skewed centre.
+
+        With a delay it waits for the result of the last quotes before sending new ones.
+        Otherwise it would pile up quotes it does not know about yet.
+        """
+        if view.pending:
+            return []
         reference = self._reference(view)
         centre = reference - round(self.skew * view.position)
 
