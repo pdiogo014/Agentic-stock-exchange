@@ -80,7 +80,7 @@ def test_the_fundamental_moves_with_news():
     assert f.value == START_PRICE
     assert f.sigma == SIGMA
     assert f.regimes == REGIMES
-    assert SIGMA / START_PRICE * 10_000 == pytest.approx(0.34)  # basis points a step, about 3 percent a day
+    assert SIGMA / START_PRICE * 10_000 == pytest.approx(0.28)  # basis points a step, about 2.6 percent a day
     assert sim.initial_price == START_PRICE
 
 

@@ -19,7 +19,7 @@ class FlowAgent(Agent):
 
     ALERT = 0.015  # attention above this means there was news a moment ago
 
-    def __init__(self, agent_id, news: News, p_act=0.0015, rush=70, p_follow=0.4, pieces_tail=2, max_pieces=1_000, scale=3.5, growth=4, max_quantity=30_000, tail=0.7, reach=1):
+    def __init__(self, agent_id, news: News, p_act=0.0015, rush=70, p_follow=0.55, pieces_tail=2, max_pieces=1_000, scale=2, growth=4, max_quantity=30_000, tail=0.62, reach=1):
         """p_act: chance of acting at each step when there is no news.
         rush: how much attention raises that chance: p_act * (1 + rush * attention).
         p_follow: chance that a large order started after news goes the way of the news.

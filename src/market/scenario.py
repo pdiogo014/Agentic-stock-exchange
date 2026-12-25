@@ -13,11 +13,11 @@ from src.market.simulation import Simulation
 # The name of this market. Results say which market they come from, so a change to anything
 # that moves the price (these numbers, News, the crowd) needs a new name and new measures
 # in results/NAME/realism.json.
-MARKET = "sim-v1"
+MARKET = "sim-v2"
 
 TICKS_PER_DOLLAR = 10_000  # a tick is $0.0001
 START_PRICE = 100_000  # $10.00, so a tick is 0.1 basis points and orders can be as small as $10
-SIGMA = 3.4  # ticks, the average move of the fundamental in one step
+SIGMA = 2.8  # ticks, the average move of the fundamental in one step
 CASH = 100_000 * TICKS_PER_DOLLAR  # $100,000, for each agent we compare
 CROWD_CASH = 100_000 * CASH  # $10 billion, for each agent of the crowd: it must never run out
 POSITION = 100_000_000  # units per agent of the crowd, $1 billion at the start price
@@ -26,7 +26,7 @@ POSITION = 100_000_000  # units per agent of the crowd, $1 billion at the start 
 REGIMES = ((0.4, 6_000), (0.4, 216_000), (0.3, 2_592_000))
 # The value agents of this market. The defaults of the liquidity and flow agents and of
 # News were chosen with these, against BTCUSDT.
-VALUE = {"p_act": 0.25, "obs_sigma": 1, "min_gap": 1, "scale": 4, "tail": 0.7, "max_quantity": 30_000}
+VALUE = {"p_act": 0.25, "obs_sigma": 1, "min_gap": 4, "scale": 2, "tail": 0.62, "max_quantity": 30_000}
 # The agents we compare, with the settings they have in the paper trading of BTCUSDT. There
 # they are in basis points and dollars: here 10 ticks are 1 basis point and 1 unit is $10.
 # So the maker quotes 2 basis points from the mid, $1,000 a side, and holds at most $20,000.
@@ -41,7 +41,7 @@ def crowd_market(seed, start_ms=0, recorder=None, n_liquidity=20, n_flow=10, n_v
     Every simulated market starts here, so there is one recipe: default_market adds the
     agents of an experiment, live_sim.build_market adds the four of the site.
 
-    The fundamental moves with news (see News), about 3 percent a day on average: REGIMES
+    The fundamental moves with news (see News), about 2.6 percent a day on average: REGIMES
     makes some periods calm and others agitated.
 
     Liquidity agents fill the book with limit orders and move them when the value moves.

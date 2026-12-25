@@ -18,12 +18,13 @@ class News(Fundamental):
     direction is 1 after good news, -1 after bad news and 0 before the first.
     """
 
-    def __init__(self, mean, sigma, seed, rate=0.05, quick=(0.5, 60), slow=(0.35, 3_000), same=0.55, focus=4, regimes=()):
+    def __init__(self, mean, sigma, seed, rate=0.05, quick=(0.5, 60), slow=(0.35, 3_000), same=0.5, focus=4, regimes=()):
         """sigma: the average move of one step, in ticks, news or not (as in Fundamental).
         rate: pieces of news per step on average, echoes included.
         quick, slow: the two echoes, as (news brought by each piece, steps they last).
         The two shares must add up to less than 1, or the news would never stop.
-        same: chance that news goes the same way as the one before.
+        same: chance that news goes the same way as the one before. At 0.5 the last news
+        says nothing about the next, so the value has no trend to follow.
         focus: steps that attention lasts.
         regimes: as in Fundamental. Agitated periods have more news, and larger news.
         """

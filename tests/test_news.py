@@ -73,10 +73,10 @@ def test_without_echoes_news_does_not_bring_news():
     assert bursts(moves(make(quick=(0, 60), slow=(0, 3_000)))) == pytest.approx(1, abs=0.3)
 
 
-def test_news_goes_the_same_way_a_little_more_than_half_of_the_time(run):
+def test_news_goes_either_way_as_often(run):
     signs = [m > 0 for m in run if m != 0]
     same = [a == b for a, b in itertools.pairwise(signs)]
-    assert statistics.fmean(same) == pytest.approx(0.55, abs=0.02)
+    assert statistics.fmean(same) == pytest.approx(0.5, abs=0.02)
 
 
 def test_same_1_always_goes_the_same_way():

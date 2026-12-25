@@ -48,26 +48,31 @@ One asset until phase 5. The site grows a little with each phase.
     - 10 `FlowAgent` trade against those orders. Each works one large order at a time, cut in small pieces of the same side, so buys come in rows. After news they trade more often, in larger sizes, and usually in the direction of the news.
     - 5 `ValueAgent` buy when the price is under the value and sell when it is over, which keeps the two together.
   - Order sizes are very uneven, like in BTCUSDT: most are small and a few are thousands of times larger (`draw_quantity` in `src/agents/base.py`).
-  - Measured with the four agents of the site, against the recorded BTCUSDT of 21 and 22 December. "Before" is the market of 24 December and "now" is this one, on the same 6 seeds of 90 minutes (median). BTCUSDT is the median of 23 stretches of 90 minutes:
+  - Measured with the four agents of the site, against the recorded BTCUSDT of 21 and 22 December. Both versions ran on the same 12 seeds of 90 minutes (median). BTCUSDT is the median of 23 stretches of 90 minutes:
 
-    | Measure | before | now | BTCUSDT |
+    | Measure | sim-v1 | sim-v2 | BTCUSDT |
     | --- | --- | --- | --- |
-    | seconds in which the price does not move | 20% | 44% | 60% |
-    | correlation between the side of an order and the next | 0.09 | 0.52 | 0.61 |
-    | the same, 20 orders later | 0.07 | 0.20 | 0.15 |
-    | median size of the orders that cross the spread | $1,988 | $155 | $94 |
-    | volume in the largest 1 percent of those orders | 20% | 49% | 48% |
-    | how much the volume changes from minute to minute (deviation over mean) | 0.12 | 0.53 | 1.41 |
-    | volatility of 1 minute, in basis points | 7.8 | 7.9 | 7.0 |
-    | move in the second after an order, towards its side, in basis points | 0.12 | 0.45 | 1.02 |
-    | variance of 1 minute moves over 60 times that of 1 second (1 is no trend) | 0.97 | 1.62 | 1.04 |
-    | mean spread, in basis points | 0.23 | 0.12 | 0.002 |
+    | variance of 1 minute moves over 60 times that of 1 second (1 is no trend) | 1.49 | 1.19 | 1.04 |
+    | the same for 10 seconds | 1.41 | 1.19 | 1.23 |
+    | dollars in the 20 best prices of each side | $1,170,000 | $288,000 | $220,000 |
+    | move in the second after an order, towards its side, in basis points | 0.43 | 0.53 | 1.02 |
+    | the same 10 seconds after | 0.75 | 1.03 | 1.22 |
+    | seconds in which the price does not move | 46% | 69% | 60% |
+    | orders that cross the spread, per second | 8.0 | 5.2 | 6.0 |
+    | median size of those orders | $155 | $140 | $94 |
+    | volume in the largest 1 percent of them | 49% | 47% | 48% |
+    | correlation between the side of an order and the next | 0.52 | 0.51 | 0.61 |
+    | the same, 20 orders later | 0.20 | 0.25 | 0.15 |
+    | how much the volume changes from minute to minute (deviation over mean) | 0.55 | 0.77 | 1.41 |
+    | volatility of 1 minute, in basis points | 7.3 | 5.7 | 7.0 |
+    | mean spread, in basis points | 0.12 | 0.11 | 0.002 |
 
-  - Of 43 measures like these, 27 are now within the range where BTCUSDT is 80 percent of the time, and 24 were before.
-  - Still far from BTCUSDT: the volume comes in smaller bursts, very large moves are too rare, and the spread is 50 times wider, because a tick here is 0.1 basis points. One measure got worse, the trend within a minute. After news our market maker keeps quoting around the old price and holds it back, so the price takes some seconds to reach the new value. Without our four agents this does not happen.
+  - Of 43 measures like these, 34 are within the range where BTCUSDT is 80 percent of the time, and 27 were in `sim-v1`.
+  - `sim-v1` had a trend that BTCUSDT does not have: after news the price took some seconds to reach the new value, held back by a deep book, and that could give a trend follower a false profit. In `sim-v2` the book is thinner and closer to the best price, so the price gets there sooner. News no longer tends to repeat its direction, and the value agents ignore gaps under 4 ticks, which removes many small trades that moved nothing.
+  - Still far from BTCUSDT: the price moves half as much in the second after an order, the volume comes in smaller bursts, and the spread is 50 times wider, because a tick here is 0.1 basis points.
   - `NoiseAgent` trades at random around the mid. It was most of the crowd until 24 December and is now only the baseline we compare the others with.
   - `Recorder`: one snapshot of the market per step. `tools/sim_to_replay.py` turns a run into the site's fixture files.
-  - This market is called `sim-v1` (`MARKET` in `scenario.py`), so that every result can say which market it comes from. Its 43 measures are in `results/sim-v1/realism.json`, next to the range of BTCUSDT. A change to anything that moves the price needs a new name.
+  - This market is called `sim-v2` (`MARKET` in `scenario.py`), so that every result can say which market it comes from. Its 43 measures are in `results/sim-v2/realism.json`, next to the range of BTCUSDT. Those of `sim-v1` stay in `results/sim-v1`. A change to anything that moves the price needs a new name.
   - `crowd_market` builds it. The site and the experiments both start from that function and add their own agents.
   - `default_market`: the crowd above on one asset at $10, with a recorder. A long test runs it for two hours of market time and checks that the price stays with the fundamental (mean gap under 10 basis points).
   - Each agent of the crowd starts with $10 billion and 100 million units, while the agents we compare start with $100,000. The crowd used to have $100,000 too, and that broke long runs: after about 8 hours the value agents had spent all their cash, the exchange refused their buys, and nothing pulled the price back to the fundamental. Sells need no cash, so the price fell, on the live site from $100 to $17 in 9 days.
@@ -256,3 +261,4 @@ Updated as the project moves.
 - 2026-12-25: the simulated market moves with news, and a new crowd (liquidity, flow and value agents) replaces most of the noise agents. One unit costs $10, so orders can be as small as in BTCUSDT. Our four agents have the same settings as in the paper trading. This market is `sim-v1`.
 - 2026-12-25: delays to see the market and to send orders, for each agent. Each agent now has its own random generator, so a seed no longer gives the same run as before this date.
 - 2026-12-25: experiments. One file describes each one, `tools/experiment.py` runs it on many seeds and saves means with their intervals. The backtest and the paper trading now save the same format. No experiment has been run for a conclusion yet.
+- 2026-12-25: `sim-v2`. The same market with other numbers, so the price no longer keeps moving after news. 34 of 43 measures are within the range of BTCUSDT, against 27 on the same seeds.

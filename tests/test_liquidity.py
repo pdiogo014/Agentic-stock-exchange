@@ -1,6 +1,5 @@
 """The liquidity agent: rests orders behind the best price, and moves them when the value moves."""
 import random
-import statistics
 
 from src.agents.base import Agent, Cancel, MarketView, Submit
 from src.agents.liquidity import LiquidityAgent
@@ -63,11 +62,10 @@ def test_both_sides_are_as_likely():
     assert 0.45 < sum(o.side == Side.BUY for o in sent) / len(sent) < 0.55
 
 
-def test_many_orders_go_right_at_the_best_price_and_a_few_far_away():
+def test_most_orders_go_right_at_the_best_price_and_a_few_far_away():
     depth = [1001 - o.price for o in orders(make(max_depth=300), view()) if o.side == Side.BUY]
-    assert 0.35 < depth.count(0) / len(depth) < 0.5
-    assert max(depth) == 300
-    assert statistics.median(depth) <= 2
+    assert 0.82 < depth.count(0) / len(depth) < 0.93
+    assert max(depth) >= 5
 
 
 def test_an_empty_side_uses_the_last_price():

@@ -16,7 +16,7 @@ class LiquidityAgent(Agent):
     move at once after news, often with little traded.
     """
 
-    def __init__(self, agent_id, fundamental: Fundamental, p_act=0.25, p_look=0.7, obs_sigma=1, scale=500, max_quantity=20_000, tail=1.3, depth_tail=0.8, max_depth=300, max_open=10):
+    def __init__(self, agent_id, fundamental: Fundamental, p_act=0.25, p_look=0.7, obs_sigma=1, scale=300, max_quantity=20_000, tail=1.3, depth_tail=3, max_depth=300, max_open=3):
         """p_act: chance of placing a new order at each step.
         p_look: chance of checking the value at each step.
         obs_sigma: deviation of the error on the value, in ticks.
@@ -48,7 +48,7 @@ class LiquidityAgent(Agent):
         self.sent = None
 
     def _depth(self, rng: random.Random) -> int:
-        """Ticks behind the best price: 0 for almost half of the orders, a few far away."""
+        """Ticks behind the best price: 0 for 7 orders in 8, a few far away."""
         return min(self.max_depth, int(rng.paretovariate(self.depth_tail)) - 1)
 
     def _send(self, side: Side, price: int, rng: random.Random) -> Submit:
