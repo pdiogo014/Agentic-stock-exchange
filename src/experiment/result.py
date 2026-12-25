@@ -68,14 +68,15 @@ def summarise(rows):
             "profit_bps_of_traded": _mean(group, "profit_usd") / traded * 10_000 if traded else None,
             **{key: _mean(group, key) for key in ("sharpe", "sortino", "max_drawdown", "win_rate", "trades")},
         })
+    fast = {strategy: delay for strategy, condition, delay in groups if condition == "A"}
     differences = []
     for (strategy, condition, delay), here in groups.items():
         for name, one, other in DIFFERENCES:
             if condition != one:
                 continue
-            if delay == 0:
-                other = "A"  # with no delay, B is A
-            base = groups.get((strategy, other, 0 if other == "A" else delay), {})
+            if delay == fast.get(strategy):
+                other = "A"  # at the delay of the fastest, B is A
+            base = groups.get((strategy, other, fast.get(strategy) if other == "A" else delay), {})
             both = [unit for unit in here if unit in base]
             if both:
                 gap = interval([per_hour(here[u]) - per_hour(base[u]) for u in both])

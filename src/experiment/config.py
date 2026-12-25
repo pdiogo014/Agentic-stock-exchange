@@ -2,18 +2,20 @@
 
 Every strategy is run at every delay in four conditions, on the same seeds:
 
-A  the trader alone, with no delay
+A  the trader alone, as fast as anyone
 B  the trader alone, with the delay
 C  the trader and its rivals, all with the delay
-D  the trader with the delay, its rivals with none
+D  the trader with the delay, its rivals as fast as anyone
 
 The rivals use the same strategy as the trader. B less A is the effect of being
-slow, C less B of having rivals, and D less C of the rivals being faster. With delay 0 only A and C exist: B is A, and D is C.
+slow, C less B of having rivals, and D less C of the rivals being faster. The fastest
+have the delay fast_ms, usually 0. At that delay only A and C exist: B is A, and D is C.
 """
 import tomllib
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from src.agents.jump import JumpAgent
 from src.agents.market_maker import MarketMakerAgent
 from src.agents.mean_reversion import MeanReversionAgent
 from src.agents.momentum import MomentumAgent
@@ -21,6 +23,7 @@ from src.market.scenario import MAKER, MOMENTUM, REVERSION
 
 # kind -> (class, settings it has unless the experiment says otherwise)
 KINDS = {
+    "jump": (JumpAgent, {}),
     "maker": (MarketMakerAgent, MAKER),
     "momentum": (MomentumAgent, MOMENTUM),
     "reversion": (MeanReversionAgent, REVERSION),
@@ -45,6 +48,9 @@ class Experiment:
     seeds: the first and the last seed.
     delays_ms: total delays. Half is to see the market, half to send orders.
     rivals: how many, in conditions C and D.
+    fast_ms: total delay of the fastest: the trader in A and the rivals in D.
+    taker_fee_bps: fee of the market orders of everyone, the crowd included. 1 is the
+    market as it is, 0 shows an edge smaller than the fee.
     strategies: name -> {"kind": one of KINDS, and any settings of that agent}.
     """
 
@@ -57,6 +63,8 @@ class Experiment:
     delays_ms: tuple[int, ...]
     rivals: int
     strategies: dict
+    fast_ms: int = 0
+    taker_fee_bps: int = 1
 
     def __post_init__(self):
         if self.hours <= 0 or self.warmup_minutes < 0:
@@ -65,11 +73,15 @@ class Experiment:
             raise ValueError("seeds must be the first and the last")
         if self.rivals < 1:
             raise ValueError("rivals must be 1 or more")
+        if type(self.taker_fee_bps) is not int or self.taker_fee_bps < 0:
+            raise ValueError("taker_fee_bps must be a whole number, 0 or more")
         if not self.strategies:
             raise ValueError("no strategies")
         if not self.delays_ms or len(set(self.delays_ms)) != len(self.delays_ms):
             raise ValueError("delays_ms must have one or more delays, each one once")
-        for delay in self.delays_ms:
+        if min(self.delays_ms) < self.fast_ms:
+            raise ValueError("no delay can be shorter than fast_ms")
+        for delay in (self.fast_ms, *self.delays_ms):
             if delay < 0 or delay % 200:
                 raise ValueError(f"delay {delay}: the market moves every 100 ms and half goes each way, so use multiples of 200")
         for name in self.strategies:
@@ -91,9 +103,9 @@ class Experiment:
         """Every combination, in the order they run."""
         out = []
         for strategy in self.strategies:
-            out.append(Point(strategy, "A", 0))
+            out.append(Point(strategy, "A", self.fast_ms))
             for delay in sorted(self.delays_ms):
-                conditions = "BCD" if delay else "C"
+                conditions = "BCD" if delay > self.fast_ms else "C"
                 out.extend(Point(strategy, c, delay) for c in conditions)
         return out
 

@@ -1,0 +1,17 @@
+# Fees are off because the pattern, about 0.1 basis points, is far smaller than any fee.
+# The fastest have 200 ms: at the instant of a jump the spread is about 4 times wider,
+# and it takes the simulated market about 100 ms to close it.
+question = "Does following 1 second jumps make money before fees, and does it last when the rivals are faster?"
+market = "sim-v2"
+hours = 1.5
+warmup_minutes = 5
+seeds = [5201, 5300]
+delays_ms = [200, 600]
+fast_ms = 200
+rivals = 5
+taker_fee_bps = 0
+
+[strategies.jump]
+kind = "jump"
+# large enough that the trader and 5 rivals together take about the whole best price
+quantity = 500

@@ -19,12 +19,13 @@ def run_point(experiment, point, seed):
     """Run it and return a row of the result file (see result.py). The crowd trades alone
     for warmup_minutes, then the trader and its rivals join with cash and no units."""
     sim = crowd_market(seed)
+    sim.exchange.taker_fee_bps = experiment.taker_fee_bps
     for _ in range(round(experiment.warmup_minutes * MINUTE)):
         sim.step()
         sim.events.clear()
 
     slow = point.delay_ms // 2
-    fast = 0 if point.condition == "D" else slow
+    fast = experiment.fast_ms // 2 if point.condition == "D" else slow
     names = [TRADER]
     sim.add_agent(experiment.make_agent(point.strategy, TRADER), cash=CASH, see_ms=slow, send_ms=slow)
     if point.condition in "CD":

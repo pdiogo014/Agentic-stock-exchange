@@ -135,6 +135,8 @@ An experiment asks whether a strategy still makes money when it is slower than t
 - **The measure** is the mean profit per hour after fees, with the interval that holds the true mean 95 times in 100.
 - **The verdict** follows a rule fixed before any result. If the whole interval is above zero, the edge survives. If it is all below zero, it does not. If zero is inside, the edge is not shown.
 - **The delay** is the total: half is to see the market and half to send orders.
+- **The fastest** have no delay unless the file gives them one, `fast_ms`. That is then the delay of the trader in A and of the rivals in D.
+- **The fee** is that of the market, unless the file says otherwise with `taker_fee_bps`. With 0, an edge smaller than the fee can be seen.
 
 ```
 uv run python tools/experiment.py experiments/first-look.toml --workers 3
