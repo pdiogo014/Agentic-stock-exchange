@@ -59,6 +59,8 @@
 
 /* what being late and having rivals cost: grey numbers may be luck */
 .rs-costs { grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); }
+.rs-costs > div { min-width: 0; }
+.rs-late td:first-child { white-space: nowrap; }
 .rs-luck { color: var(--muted); }
 .rs-late td small { display: block; font-size: 11px; color: var(--muted); }
 

@@ -5,6 +5,7 @@
 (() => {
   const FILE = "research/results.json";
   const PAPER = "research/paper.json";
+  const SLOW = { label: "Slow, our portfolio", small: "trend, flag and bills", source: "slow", chart: true };
   const LINES = { slow: "#5b8cff", real: "#ffa133", tokyo: "#ffa133" };
   const ANSWER = "With the slow strategy, yes: an hour late takes nothing that we can measure. With the fast one, not any more: 0.26 seconds late it earned in 2025 and almost nothing in 2026, and very little money ahead of us is enough to take the gain away.";
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -21,23 +22,22 @@
   const nextDay = (day) => new Date(Date.parse(day) + 864e5).toISOString().slice(0, 10);
   const between = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
-  // The slow one has every day since 2021. The study of the fast one starts in 2025 and ends on a fixed day, and from
-  // there on it goes on with the paper trading, so the last month is always there. All curves count the days from the
-  // start of the slow one. first: the first day that a curve has; the days before it are zeros that nothing shows
+  // Both start on 1 January 2021. The slow one always has every day. The study of the fast one ends on a fixed day, and
+  // from there on it goes on with the paper trading, so the last month is always there
   function allDays() {
-    const study = studies.equity, slow = portfolio.account(), first = between(slow.start, study.start);
-    const curves = study.curves.map((c) => {
-      if (c.source === "slow") return { ...c, ...slow, before: slow.gains.map((g, i) => g + slow.fees[i]), first: 0 };
+    const study = studies.equity, slow = portfolio.account();
+    const fast = study.curves.map((c) => {
       const last = new Date(Date.parse(study.start) + (c.gains.length - 1) * 864e5).toISOString().slice(0, 10);
       const next = paper && c.source in paper.accounts ? paperDays(c.source) : null;
       const from = next ? between(next.start, last) + 1 : -1;
-      const add = from >= 0 && from < next.gains.length ? { gains: next.gains.slice(from), fees: next.fees.slice(from), trades: next.trades.filter((t) => t[0].slice(0, 10) > last) } : { gains: [], fees: [], trades: [] };
-      const zeros = Array(first).fill(0);
-      return { ...c, first, gains: [...zeros, ...c.gains, ...add.gains], before: [...zeros, ...c.before, ...add.gains.map((g, i) => g + add.fees[i])], trades: [...add.trades, ...c.trades] };
+      if (from < 0 || from >= next.gains.length) return c; // nothing new, or a gap in between
+      const gains = next.gains.slice(from), fees = next.fees.slice(from);
+      return { ...c, gains: [...c.gains, ...gains], before: [...c.before, ...gains.map((g, i) => g + fees[i])], trades: [...next.trades.filter((t) => t[0].slice(0, 10) > last), ...c.trades] };
     });
+    const curves = [{ ...SLOW, ...slow, before: slow.gains.map((g, i) => g + slow.fees[i]) }, ...fast];
     const n = Math.min(...curves.map((c) => c.gains.length)); // the last day that all of them have
-    const days = Array.from({ length: n }, (_, i) => new Date(Date.parse(slow.start) + i * 864e5).toISOString().slice(0, 10));
-    return { ...study, days, first, curves: curves.map((c) => ({ ...c, gains: c.gains.slice(0, n), before: c.before.slice(0, n) })) };
+    const days = Array.from({ length: n }, (_, i) => new Date(Date.parse(study.start) + i * 864e5).toISOString().slice(0, 10));
+    return { ...study, days, curves: curves.map((c) => ({ ...c, gains: c.gains.slice(0, n), before: c.before.slice(0, n) })) };
   }
 
   // one account of the paper trading, day by day until its last update
@@ -103,9 +103,9 @@
 
   // the chart, the table of its numbers, the months and the trades. Every period starts again with the same money.
   // Returns the parts of the page and what moves them
-  function equity({ curves, days, first, capital }) {
-    const years = [...new Set(days.slice(first).map((d) => d.slice(0, 4)))], end = days.length;
-    const periods = [["Since 2021, slow only", 0, end], ["Since 2025", first, end], ...years.map((y) => [y, days.findIndex((d) => d.startsWith(y)), days.findLastIndex((d) => d.startsWith(y)) + 1])];
+  function equity({ curves, days, capital }) {
+    const years = [...new Set(days.map((d) => d.slice(0, 4)))], end = days.length;
+    const periods = [["Since 2021", 0, end], ["Since 2025", days.indexOf("2025-01-01"), end], ...years.map((y) => [y, days.findIndex((d) => d.startsWith(y)), days.findLastIndex((d) => d.startsWith(y)) + 1])];
     const start = paper ? days.indexOf(paper.start) : -1; // the first day of the paper trading
     if (start >= 0) periods.push(["Live, since 27 Dec", start, end]);
     const root = el("div", "rs-equity"), top = el("div"), body = el("div", "rs-account"), plots = el("div"), numbers = el("div"), rest = el("div");
@@ -120,12 +120,12 @@
     more.addEventListener("toggle", () => { numbersOpen = more.open; });
     root.append(top, body, numbers, more, el("h3", "", "Every month, gain in %"), months.box, el("p", "rs-note", `${months.partial ? "* So far. " : ""}Choose a month to see only that month in the chart and in the trades.`));
     let period = null, wide = null; // wide: the last period chosen that is not a month
-    let shown = [], stats = [], chart = null, read = null, pointed = null;
+    let stats = [], chart = null, read = null, pointed = null;
 
-    const count = () => { stats = shown.map((c) => statistics(c, days, period[1], period[2])); };
+    const count = () => { stats = curves.map((c) => statistics(c, days, period[1], period[2])); };
     const fill = () => {
-      numbers.replaceChildren(statTable(shown, stats, capital, period[3]));
-      rest.replaceChildren(moreTable(shown, stats));
+      numbers.replaceChildren(statTable(curves, stats, capital, period[3]));
+      rest.replaceChildren(moreTable(curves, stats));
     };
 
     // next: [name, first day, the one after the last, true if it is a single month]
@@ -134,9 +134,8 @@
       if (!next[3]) wide = next;
       chosen = next[0];
       const [, from, to] = next;
-      shown = curves.filter((c) => (next === periods[0] ? !c.first : c.first <= from)); // only the curves that have the whole period
       count();
-      months.mark(next, shown);
+      months.mark(next);
       const pick = el("div", "rs-periods");
       for (const p of next[3] ? [...periods, next] : periods) { // a month chosen in the table is one more button
         const button = el("button", "", p[0]);
@@ -146,7 +145,7 @@
         pick.append(button);
       }
       const key = el("div", "rs-key"), day = el("span", "rs-day");
-      const values = shown.map((c) => {
+      const values = curves.map((c) => {
         const item = el("span", `rs-line${c.guess ? " guess" : ""}`, c.label), value = el("b");
         item.style.setProperty("--c", LINES[c.source]);
         item.append(value);
@@ -164,8 +163,8 @@
       top.replaceChildren(pick, key);
       fill();
       if (chart) chart.remove();
-      chart = equityChart(plots, shown, () => stats, days, from, capital, read);
-      trades.show(days[from], days[to - 1], shown);
+      chart = equityChart(plots, curves, () => stats, days, from, capital, read);
+      trades.show(days[from], days[to - 1]);
       portfolio.setPeriod({ from: days[from], to: days[to - 1] });
     }
 
@@ -183,12 +182,12 @@
       read(pointed);
     }
     const all = [...periods, ...months.periods];
-    return { root, trades, live, start: () => show(all.find((p) => p[0] === chosen) ?? periods[1]), stop: () => chart && chart.remove() };
+    return { root, trades, live, start: () => show(all.find((p) => p[0] === chosen) ?? periods[0]), stop: () => chart && chart.remove() };
   }
 
   // one block for each year, with a row for each curve, so that a month is compared from top to bottom.
-  // Returns { box, partial, periods, mark, live }. pick(period) is called with the month chosen; mark(period, curves) shows
-  // which one it is and leaves only the years of that period and the rows of those curves; live() counts the last month again
+  // Returns { box, partial, periods, mark, live }. pick(period) is called with the month chosen; mark(period) shows which
+  // one it is and leaves only the years of that period; live() counts the last month again
   function monthTable(curves, days, pick) {
     const where = new Map(); // month -> its period
     days.forEach((d, i) => {
@@ -198,9 +197,9 @@
     });
     const last = days.at(-1).slice(0, 7), partial = nextDay(days.at(-1)).slice(0, 7) === last;
     const gain = (c, from, to) => 100 * (c.gains.slice(from, to).reduce((v, g) => v * (1 + g), 1) - 1);
-    const all = curves.flatMap((c) => [...where.values()].filter(([, from]) => from >= c.first).map(([, from, to]) => Math.abs(gain(c, from, to))));
+    const all = curves.flatMap((c) => [...where.values()].map(([, from, to]) => Math.abs(gain(c, from, to))));
     const deepest = Math.max(4, Math.min(10, Math.max(...all))); // the strongest colour
-    const box = el("div", "scroll"), table = el("table", "st-months rs-months"), buttons = new Map(), blocks = new Map(), rows = [], moving = [];
+    const box = el("div", "scroll"), table = el("table", "st-months rs-months"), buttons = new Map(), blocks = new Map(), moving = [];
     for (const year of new Set(days.map((d) => d.slice(0, 4)))) {
       const body = el("tbody"), head = el("tr", "rs-year");
       const keys = MONTHS.map((_, m) => `${year}-${String(m + 1).padStart(2, "0")}`);
@@ -217,9 +216,7 @@
       }), el("th", "num", "Year"));
       body.append(head);
       for (const c of curves) {
-        if (days[c.first].slice(0, 4) > year) continue; // it starts later
         const row = el("tr");
-        rows.push([row, c]);
         row.append(el("th", "", c.label));
         for (const key of keys) {
           const cell = el("td", "num");
@@ -248,11 +245,10 @@
       blocks.set(year, body);
     }
     box.append(table);
-    const mark = (period, shown) => {
+    const mark = (period) => {
       buttons.forEach((button, p) => button.setAttribute("aria-pressed", String(p === period)));
       const first = days[period[1]].slice(0, 4), end = days[period[2] - 1].slice(0, 4);
       blocks.forEach((body, year) => { body.hidden = year < first || year > end; });
-      rows.forEach(([row, c]) => { row.hidden = !shown.includes(c); });
     };
     return { box, partial, periods: [...where.values()], mark, live: () => moving.forEach((draw) => draw()) };
   }
@@ -379,7 +375,7 @@
   const ROWS = 15;
   const inside = (trades, first, last) => trades.filter((t) => t[0] && t[0].slice(0, 10) >= first && t[0].slice(0, 10) <= last);
 
-  // { box, show, part, live }. show(first day, last day, curves) draws the trades that closed in between, and the open ones
+  // { box, show, part, live }. show(first day, last day) draws the trades that closed in between, and the open ones
   // if the period goes to the last day; part(name) leaves only one part of the slow one
   function tradesBox(curves, capital) {
     const box = el("section", "card st-card rs-trades"), title = el("h2", "", "Trades"), body = el("div"), tools = el("div", "mk-tools"), left = el("div", "tools-group");
@@ -392,19 +388,21 @@
       return seg;
     };
     const end = money.days.at(-1);
-    let curve = curves[0], state = "all", part = "all", order = "new", page = 0, days = ["", ""], shown = curves;
+    let curve = curves[0], state = "all", part = "all", order = "new", page = 0, days = ["", ""];
     tools.append(left);
     box.append(title, tools, body);
 
     function choices() {
       const again = (change) => (k) => { change(k); page = 0; choices(); draw(); };
-      left.replaceChildren(group("Strategy", shown.map((c) => [c.source, c.label]), curve.source, again((k) => { curve = curves.find((c) => c.source === k); })));
+      left.replaceChildren(group("Strategy", curves.map((c) => [c.source, c.label]), curve.source, again((k) => { curve = curves.find((c) => c.source === k); })));
       if (curve.source !== "slow") return; // the fast one leaves after a minute and has one part
       left.append(
         group("Open or closed", [["all", "All"], ["open", "Open"], ["closed", "Closed"]], state, again((k) => { state = k; })),
         group("Part", [["all", "Both"], ["Trend", "Trend"], ["Flag", "Flag"]], part, again((k) => { part = k; })),
       );
     }
+
+    choices();
 
     function draw() {
       const slow = curve.source === "slow", mine = curve.trades.filter((t) => !slow || part === "all" || t[6] === part);
@@ -423,7 +421,7 @@
     }
     return {
       box,
-      show: (first, last, visible) => { days = [first, last]; shown = visible; if (!shown.includes(curve)) curve = shown[0]; page = 0; choices(); draw(); },
+      show: (first, last) => { days = [first, last]; page = 0; draw(); },
       part: (name) => { curve = curves[0]; part = name; state = "all"; page = 0; choices(); draw(); },
       live: () => { if (curve.source !== "slow" || box.matches(":hover, :focus-within")) return; curve.trades = portfolio.trades(); draw(); },
     };
@@ -525,13 +523,15 @@
     }
     top.append(head);
     table.append(top, body);
-    box.append(el("h4", "", title), el("p", "rs-note", text), table);
+    const scroll = el("div", "scroll");
+    scroll.append(table);
+    box.append(el("h4", "", title), el("p", "rs-note", text), scroll);
     return box;
   }
 
   // the gain of a curve in one year, coloured only if the 95% interval of its mean day leaves out zero
   function yearCell(curve, days, year) {
-    const gains = curve.gains.filter((_, i) => i >= curve.first && days[i].startsWith(year)), n = gains.length;
+    const gains = curve.gains.filter((_, i) => days[i].startsWith(year)), n = gains.length;
     const mean = gains.reduce((a, g) => a + g, 0) / n;
     const error = (1.96 * Math.sqrt(gains.reduce((a, g) => a + (g - mean) ** 2, 0) / (n - 1))) / Math.sqrt(n);
     const total = 100 * (gains.reduce((v, g) => v * (1 + g), 1) - 1);
@@ -539,7 +539,7 @@
   }
 
   function late() {
-    const { days } = money, years = [...new Set(days.slice(money.first).map((d) => d.slice(0, 4)))];
+    const { days } = money, years = [...new Set(days.map((d) => d.slice(0, 4)))];
     const fast = money.curves.filter((c) => c.late).sort((a, b) => a.late - b.late);
     const change = (p) => [`${points(p.change.mean)} points`, p.change.low === null ? "" : p.change.high < 0 ? "down" : p.change.low > 0 ? "up" : "rs-luck"];
     const changes = (r) => r.points.filter((p) => p.change).map((p) => [p.label, "", change(p)]);
