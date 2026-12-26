@@ -327,6 +327,14 @@ function buildPanel(asset) {
   chartBox.append(emptyNote);
 
   panels[asset] = { card, tab, chart, series, volume, ind, ohlc, refs, tip, chartBox, emptyNote, markerGroups: [], interval: "1m", needsView: true, needsFull: true, hover: false, markerKey: null, barCount: 0, last: null, lastBar: null, lastLine: null, group: Number(groupPick.value), tapeKey: null };
+  // A hidden chart has no width, and bars placed then get squeezed on the right, with an empty space on the left. So the
+  // view waits for the width. With few bars, a new width (window, phone turned) also puts all of them back in view.
+  chart.timeScale().subscribeSizeChange((width) => {
+    const p = panels[asset];
+    if (!width || !p.barCount || !(p.needsView || p.barCount <= BARS_SHOWN)) return;
+    showLatestBars(p);
+    p.needsView = false;
+  });
   // the market seen last time comes back; otherwise the first one
   if (asset === wantedMarket || (!PAGES.includes(wantedMarket) && !Object.values(panels).some((x) => !x.card.hidden))) showMarket(asset, false);
   buildSeg(rangeSeg, Object.entries(INTERVALS).map(([k, r]) => [k, r.label]), "1m", (key) => {
@@ -777,7 +785,7 @@ function renderChart(asset, a) {
     }
     p.series.setMarkers(markers.sort((x, y) => x.time - y.time));
   }
-  if (p.needsView && rows.length) {
+  if (p.needsView && rows.length && p.chart.timeScale().width()) { // no width yet: subscribeSizeChange() in buildPanel does it
     showLatestBars(p);
     p.needsView = false;
   }
@@ -1074,6 +1082,7 @@ function buildCurve() {
       borderColor: COLORS.rule,
       timeVisible: true,
       secondsVisible: false,
+      minBarSpacing: 0.01, // days of points, one a minute: with the usual limit of 0.5 pixels only the last ones fit
       tickMarkFormatter: (t, type) => {
         if (profitWindow === "24h" || profitWindow === "1h") return axisLabel(t);
         // ticks inside a day get the day and the hour, so that two ticks never read the same
@@ -1084,6 +1093,8 @@ function buildCurve() {
     handleScroll: false,
     handleScale: false,
   });
+  // a new width (window, phone turned, back from a page where it was hidden) shows the whole period again
+  curve.chart.timeScale().subscribeSizeChange((width) => { if (width) curve.chart.timeScale().fitContent(); });
 }
 
 function renderCurve(frame) {

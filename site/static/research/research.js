@@ -260,6 +260,7 @@
     });
     plot.subscribeCrosshairMove((e) => read(e.time && e.logical >= 1 ? Math.min(e.logical - 1, last) : last)); // 0 is the day before the start
     plot.timeScale().fitContent();
+    plot.timeScale().subscribeSizeChange((width) => { if (width) plot.timeScale().fitContent(); }); // a new width shows the whole period again
   }
 
   function statTable(curves, stats, capital) {
