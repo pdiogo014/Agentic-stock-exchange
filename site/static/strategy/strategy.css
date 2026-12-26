@@ -1,5 +1,5 @@
 /* The Strategy tab. It uses the cards, tables and buttons of style.css; only what is new is here. */
-body.on-strategy .markets, body.on-strategy .section-title, body.on-strategy .side, body.on-strategy main > .card { display: none; }
+body.on-page .markets, body.on-page .section-title, body.on-page .side, body.on-page main > .card { display: none; }
 .st-tab { order: 9; }
 .strategy-view { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .strategy-view[hidden] { display: none; }
