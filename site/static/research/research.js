@@ -11,7 +11,7 @@
   let picked = null;
   let tab = null;
 
-  const points = (x) => `${x < 0 ? "−" : "+"}${fmt(Math.abs(x), 1)}`;
+  const points = (x) => `${Math.abs(x) < 0.05 ? "" : x < 0 ? "−" : "+"}${fmt(Math.abs(x), 1)}`;
   const minus = (x) => `${x <= -0.05 ? "−" : ""}${fmt(Math.abs(x), 1)}`; // no "−0.0"
   const capital = (text) => text[0].toUpperCase() + text.slice(1);
   const kindOf = (r) => (r.live ? "Paper trading, live" : r.estimate ? "Estimate on real prices" : "Real prices");
@@ -144,34 +144,152 @@
         verdict: ["", "", `${x.trades} ${x.trades === 1 ? "trade" : "trades"}`, x.trades ? `${points(x.charged)}% if charged` : ""],
       }))];
     const all = rows.map((x) => x.mean);
-    const box = el("div", "rs-lines"), key = el("div", "rs-key");
-    for (const [name, text] of [["slow", "Slow, the trend"], ["fast", "Fast, from our server"]]) {
-      const item = el("span", "", text);
-      item.style.setProperty("--c", LINES[name]);
-      key.append(item);
-    }
     const out = [el("h3", "", `Gain since ${r.fast.start}`), chart(["Strategy", "Gain", "Gain, worst drop", "Trades"], rows, ticks(Math.min(0, ...all), Math.max(0.5, ...all)))];
-    if (s.days.length > 1) {
-      out.push(el("h3", "", "Day by day"), key, box);
-      requestAnimationFrame(() => lines(box, s));
-    }
+    out.push(el("h3", "", "Equity"), equity(paperCurves(r, s), r.fast.start, r.fast.capital));
     const recent = r.fast.trades.slice(-10).reverse();
     if (recent.length) out.push(el("h3", "", "Last trades of the fast strategy"), tradeTable(recent));
     return out;
   }
 
-  function lines(box, s) {
+  // the curves of the paper trading. slow trades: those of the trend that closed since the start
+  function paperCurves(r, s) {
+    const gainsOf = (line) => line.map((v, i) => v / (i ? line[i - 1] : 1) - 1);
+    const byDay = (list) => {
+      const days = new Map();
+      for (const [day, gain] of list) {
+        const [n, won] = days.get(day) ?? [0, 0];
+        days.set(day, [n + 1, won + (gain > 0 ? 1 : 0)]);
+      }
+      return [...days].map(([day, count]) => [s.days.indexOf(day), ...count]).filter(([i]) => i >= 0);
+    };
+    const fast = (name) => ({
+      gains: gainsOf(s.fast.find((x) => x.name === name).line),
+      trades: byDay(r.fast.trades.filter((t) => t[name].result === "traded").map((t) => [new Date(t.time_ms).toISOString().slice(0, 10), t[name].gain])),
+    });
+    return [
+      { label: "Slow, the trend", gains: gainsOf(s.slow.line), trades: byDay(r.slow.trades.filter((t) => t[5] === 0 && t[3]).map((t) => [t[3].slice(0, 10), t[4]])) },
+      { label: "Fast, from our server", ...fast("real") },
+      { label: "Fast, as if from Tokyo", guess: true, ...fast("tokyo") },
+    ];
+  }
+
+  // ---------- equity curves with their statistics ----------
+  const dollars = (x) => `$${fmt(x, 0)}`;
+
+  // curve: { gains: a share of the account by day, before: the same without fees, trades: [[day, how many, winners]] }
+  // from and to: positions of the first day and of the one after the last
+  function statistics(curve, days, from, to) {
+    const gains = curve.gains.slice(from, to), n = gains.length;
+    const grow = (list) => list.reduce((v, g) => v * (1 + g), 1);
+    const yearly = (list) => 100 * (grow(list) ** (365 / n) - 1);
+    let now = 1, top = 1, drop = 0;
+    const line = gains.map((g) => {
+      now *= 1 + g;
+      top = Math.max(top, now);
+      drop = Math.min(drop, now / top - 1);
+      return now;
+    });
+    const mean = gains.reduce((a, g) => a + g, 0) / n;
+    const deviation = Math.sqrt(gains.reduce((a, g) => a + (g - mean) ** 2, 0) / (n - 1));
+    const months = new Map();
+    gains.forEach((g, i) => { const m = days[from + i].slice(0, 7); months.set(m, (months.get(m) ?? 1) * (1 + g)); });
+    const trades = curve.trades.filter(([i]) => i >= from && i < to);
+    const enough = n >= 30; // a yearly number from a few days means nothing
+    return {
+      line, money: now, drop: 100 * drop, year: enough ? yearly(gains) : null, before: enough && curve.before ? yearly(curve.before.slice(from, to)) : null,
+      sharpe: enough && deviation > 0 ? (mean / deviation) * Math.sqrt(365) : null,
+      trades: trades.reduce((a, t) => a + t[1], 0), won: trades.reduce((a, t) => a + t[2], 0),
+      months: months.size, up: [...months.values()].filter((v) => v > 1).length,
+    };
+  }
+
+  // the chart, the years to choose from and the table. Every period starts again with the same money
+  function equity(curves, start, capital) {
+    const days = curves[0].gains.map((_, i) => new Date(Date.parse(start) + i * 864e5).toISOString().slice(0, 10));
+    const years = [...new Set(days.map((d) => d.slice(0, 4)))];
+    const periods = years.length > 1 ? [["All", 0, days.length], ...years.map((y) => [y, days.findIndex((d) => d.startsWith(y)), days.findLastIndex((d) => d.startsWith(y)) + 1])] : [["All", 0, days.length]];
+    const root = el("div", "rs-equity");
+
+    function show(chosen) {
+      const [, from, to] = chosen, stats = curves.map((c) => statistics(c, days, from, to));
+      const pick = el("div", "rs-periods");
+      for (const p of periods) {
+        const button = el("button", "", p[0]);
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(p === chosen));
+        button.addEventListener("click", () => { show(p); root.querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); });
+        pick.append(button);
+      }
+      const key = el("div", "rs-key"), box = el("div", "rs-lines");
+      const day = el("span", "rs-day");
+      const values = curves.map((c, k) => {
+        const item = el("span", `rs-line${c.guess ? " guess" : ""}`, c.label), value = el("b");
+        item.style.setProperty("--c", colorOf(k));
+        item.append(value);
+        key.append(item);
+        return value;
+      });
+      key.append(day);
+      const read = (i) => { // the money at the end of day i, under the pointer or the last one
+        day.textContent = days[from + i];
+        values.forEach((v, k) => { v.textContent = dollars(capital * stats[k].line[i]); });
+      };
+      read(to - from - 1);
+      root.replaceChildren(...(periods.length > 1 ? [pick] : []), key, box, statTable(curves, stats, capital));
+      requestAnimationFrame(() => box.isConnected && equityChart(box, curves, stats, days, from, capital, read));
+    }
+    show(periods[0]);
+    return root;
+  }
+
+  const colorOf = (k) => (k ? LINES.fast : LINES.slow); // the first curve is the slow one
+
+  function equityChart(box, curves, stats, days, from, capital, read) {
+    const last = stats[0].line.length - 1, before = new Date(Date.parse(days[from]) - 864e5).toISOString().slice(0, 10);
     const plot = LightweightCharts.createChart(box, {
       autoSize: true, handleScroll: false, handleScale: false,
       layout: { background: { type: "solid", color: "transparent" }, textColor: COLORS.text, fontSize: 11 },
       grid: { vertLines: { color: COLORS.grid }, horzLines: { color: COLORS.grid } },
-      rightPriceScale: { borderColor: COLORS.rule }, timeScale: { borderColor: COLORS.rule, fixLeftEdge: true, fixRightEdge: true },
-      localization: { priceFormatter: (v) => `${points(v)}%` },
+      rightPriceScale: { borderColor: COLORS.rule }, timeScale: { borderColor: COLORS.rule, fixLeftEdge: true, fixRightEdge: true, minBarSpacing: 0.1 },
+      localization: { priceFormatter: dollars },
     });
-    for (const [name, line] of [["slow", s.slow.line], ["fast", s.fast.find((x) => x.name === "real").line]]) {
-      plot.addLineSeries({ color: LINES[name], lineWidth: 2, priceLineVisible: false }).setData(s.days.map((time, i) => ({ time, value: 100 * (line[i] - 1) })));
-    }
+    curves.forEach((c, k) => {
+      const series = plot.addLineSeries({ color: colorOf(k), lineWidth: 2, lineStyle: c.guess ? LightweightCharts.LineStyle.Dashed : LightweightCharts.LineStyle.Solid, priceLineVisible: false });
+      series.setData([{ time: before, value: capital }, ...stats[k].line.map((v, i) => ({ time: days[from + i], value: capital * v }))]);
+      if (!k) series.createPriceLine({ price: capital, color: "rgba(241, 241, 238, 0.4)", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: false, title: "" });
+    });
+    plot.subscribeCrosshairMove((e) => read(e.time && e.logical >= 1 ? Math.min(e.logical - 1, last) : last)); // 0 is the day before the start
     plot.timeScale().fitContent();
+  }
+
+  function statTable(curves, stats, capital) {
+    const wait = "after 30 days", rate = (x) => (x === null ? wait : `${points(x)}%`);
+    const rows = [
+      [`${dollars(capital)} became`, (s) => dollars(capital * s.money)],
+      ["Gain a year", (s) => rate(s.year)],
+      ["Before fees, a year", (s) => rate(s.before)],
+      ["Worst drop", (s) => `${minus(s.drop)}%`],
+      ["Sharpe", (s) => (s.sharpe === null ? wait : `${s.sharpe <= -0.005 ? "−" : ""}${fmt(Math.abs(s.sharpe), 2)}`)],
+      ["Trades closed", (s) => fmt(s.trades, 0)],
+      ["Winners", (s) => (s.trades ? `${fmt((100 * s.won) / s.trades, 0)}%` : "none yet")],
+      ["Months with a gain", (s) => `${s.up} of ${s.months}`],
+    ].filter(([name]) => name !== "Before fees, a year" || curves.every((c) => c.before));
+    const box = el("div", "scroll"), table = el("table", "rs-stats"), top = el("thead"), head = el("tr"), body = el("tbody");
+    head.append(el("th"));
+    for (const c of curves) {
+      const cell = el("th", "num", c.label);
+      if (c.small) cell.append(el("small", "", c.small));
+      head.append(cell);
+    }
+    for (const [name, value] of rows) {
+      const row = el("tr");
+      row.append(el("td", "", name), ...stats.map((s) => el("td", "num", value(s))));
+      body.append(row);
+    }
+    top.append(head);
+    table.append(top, body);
+    box.append(table);
+    return box;
   }
 
   function tradeTable(trades) {
@@ -220,7 +338,7 @@
 
   // ---------- the page ----------
   function facts(r) {
-    const list = [["Market", r.market], ["Period", `${r.start} to ${r.end}`], r.live ? ["Payments followed", fmt(r.fast.payments, 0)] : ["Orders", fmt(r.orders, 0)]];
+    const list = [["Market", r.market], ["Period", `${r.start} to ${r.end}`], r.live ? ["Payments followed", fmt(r.fast.payments, 0)] : r.curves ? ["Money at the start", dollars(r.capital)] : ["Orders", fmt(r.orders, 0)]];
     const dl = el("dl", "rs-facts");
     for (const [k, v] of list) {
       const box = el("div");
@@ -229,6 +347,8 @@
     }
     return dl;
   }
+
+  const bodyOf = (r) => (r.live ? paper(r) : r.curves ? [el("h3", "", "Equity"), equity(r.curves, r.start, r.capital)] : study(r));
 
   function draw() {
     const list = el("div", "rs-list");
@@ -251,7 +371,7 @@
     card.setAttribute("aria-live", "polite");
     const notes = el("ul", "rs-notes");
     notes.append(...picked.notes.map((n) => el("li", "", n)));
-    card.append(el("span", "rs-kind", `${picked.strategy} · ${kindOf(picked)}`), el("p", "rs-question", picked.question), el("p", "rs-answer", picked.answer), ...(picked.live ? paper(picked) : study(picked)), notes, facts(picked));
+    card.append(el("span", "rs-kind", `${picked.strategy} · ${kindOf(picked)}`), el("p", "rs-question", picked.question), el("p", "rs-answer", picked.answer), ...bodyOf(picked), notes, facts(picked));
     $("research").replaceChildren(head, list, card);
   }
 

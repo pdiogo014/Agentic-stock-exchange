@@ -5,7 +5,7 @@
 .rs-intro { margin: 8px 0 0; max-width: 80ch; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
 
 /* the list: one button per result */
-.rs-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 12px; }
+.rs-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; }
 .rs-item { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--hair); background: var(--panel); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .rs-item:hover { border-color: var(--muted); }
 .rs-item[aria-pressed="true"] { border-color: var(--hl); }
@@ -44,10 +44,22 @@
 .rs-bar.faint { opacity: 0.4; }
 .rs-bar.estimate { background: repeating-linear-gradient(45deg, var(--ink-2) 0 2px, transparent 2px 5px); border: 1px solid var(--ink-2); }
 
-/* paper trading */
-.rs-lines { height: 260px; }
+/* equity curves and their statistics */
+.rs-lines { height: 300px; }
+.rs-periods { display: flex; gap: 6px; margin: 6px 0 10px; }
+.rs-periods button { min-height: 32px; padding: 0 12px; border: 1px solid var(--hair); background: none; color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer; }
+.rs-periods button:hover { border-color: var(--muted); }
+.rs-periods button[aria-pressed="true"] { border-color: var(--hl); color: var(--ink); }
+.rs-periods button:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
 .rs-key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 8px; font-size: 12px; color: var(--ink-2); }
-.rs-key span::before { content: ""; display: inline-block; width: 14px; height: 2px; margin-right: 7px; vertical-align: middle; background: var(--c); }
+.rs-line::before { content: ""; display: inline-block; width: 16px; margin-right: 7px; vertical-align: middle; border-top: 2px solid var(--c); }
+.rs-line.guess::before { border-top-style: dashed; }
+.rs-key b { margin-left: 7px; font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); }
+.rs-day { font-family: var(--font-mono); color: var(--muted); }
+.rs-stats { margin-top: 14px; }
+.rs-stats th { white-space: normal; vertical-align: bottom; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--ink-2); }
+.rs-stats th small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+.rs-stats td:first-child { color: var(--ink-2); font-size: 13px; white-space: normal; }
 
 .rs-notes { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--ink-2); max-width: 90ch; }
 .rs-notes li { padding-left: 14px; border-left: 2px solid var(--hl); }

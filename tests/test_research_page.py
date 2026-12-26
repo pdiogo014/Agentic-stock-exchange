@@ -21,6 +21,18 @@ def test_refuses_a_study_with_something_missing():
         check(study(points=[{"label": "1 s", "gain": 1, "worst_drop": -1}]))
 
 
+def test_a_study_with_curves_needs_one_gain_for_each_day():
+    curve = {"label": "Slow", "gains": [0.01, 0], "before": [0.01, 0], "trades": [[0, 1, 1]]}
+    new = study(start="2026-11-29", capital=10_000, curves=[curve])
+    for key in ("orders", "varies", "points"):
+        del new[key]
+    assert check(new) == new
+    with pytest.raises(ValueError, match="each of the 3 days"):
+        check({**new, "start": "2026-11-28"})
+    with pytest.raises(ValueError, match="trades of a curve missing"):
+        check({**new, "curves": [{k: v for k, v in curve.items() if k != "trades"}]})
+
+
 def test_the_same_name_is_replaced_in_its_place():
     assert add([{"name": "a", "v": 1}, {"name": "b"}], {"name": "a", "v": 2}) == [{"name": "a", "v": 2}, {"name": "b"}]
     assert add([{"name": "a"}], {"name": "b"}) == [{"name": "a"}, {"name": "b"}]
@@ -44,7 +56,7 @@ def test_the_page_of_the_repository_is_valid():
 
 def test_a_verdict_agrees_with_its_interval():
     for s in json.loads(PAGE.read_text()):
-        for p in s["points"]:
+        for p in s.get("points", []):
             if "verdict" in p:
                 low, high = p["bps_per_trade"]["low"], p["bps_per_trade"]["high"]
                 expected = "edge survives" if low > 0 else "edge does not survive" if high < 0 else "edge not shown"
