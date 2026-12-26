@@ -22,7 +22,7 @@ def test_refuses_a_study_with_something_missing():
 
 
 def test_a_study_with_curves_needs_one_gain_for_each_day():
-    curve = {"label": "Slow", "gains": [0.01, 0], "before": [0.01, 0], "trades": [[0, 1, 1]]}
+    curve = {"label": "Slow", "gains": [0.01, 0], "before": [0.01, 0], "trades": [["2026-11-29 08:00", "BTC", 1, 0.01, "2026-11-20 00:00"]]}
     new = study(start="2026-11-29", capital=10_000, curves=[curve])
     for key in ("orders", "varies", "points"):
         del new[key]

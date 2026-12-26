@@ -7,6 +7,7 @@
   const LINES = { slow: "#5b8cff", fast: "#ffa133" };
   const SIGNS = { "edge survives": ["up", "+"], "edge does not survive": ["down", "−"], "edge not shown": ["", "?"] };
   const ANSWER = "Not in seconds, yes in days. The fast strategy we tested stopped paying for whoever arrives late. The slow one keeps almost all of its gain with an hour of delay.";
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   let results = [];
   let picked = null;
   let tab = null;
@@ -146,28 +147,18 @@
     const all = rows.map((x) => x.mean);
     const out = [el("h3", "", `Gain since ${r.fast.start}`), chart(["Strategy", "Gain", "Gain, worst drop", "Trades"], rows, ticks(Math.min(0, ...all), Math.max(0.5, ...all)))];
     out.push(el("h3", "", "Equity"), equity(paperCurves(r, s), r.fast.start, r.fast.capital));
-    const recent = r.fast.trades.slice(-10).reverse();
-    if (recent.length) out.push(el("h3", "", "Last trades of the fast strategy"), tradeTable(recent));
     return out;
   }
 
-  // the curves of the paper trading. slow trades: those of the trend that closed since the start
+  // the curves of the paper trading, with the trades that closed since the start
   function paperCurves(r, s) {
     const gainsOf = (line) => line.map((v, i) => v / (i ? line[i - 1] : 1) - 1);
-    const byDay = (list) => {
-      const days = new Map();
-      for (const [day, gain] of list) {
-        const [n, won] = days.get(day) ?? [0, 0];
-        days.set(day, [n + 1, won + (gain > 0 ? 1 : 0)]);
-      }
-      return [...days].map(([day, count]) => [s.days.indexOf(day), ...count]).filter(([i]) => i >= 0);
-    };
     const fast = (name) => ({
       gains: gainsOf(s.fast.find((x) => x.name === name).line),
-      trades: byDay(r.fast.trades.filter((t) => t[name].result === "traded").map((t) => [new Date(t.time_ms).toISOString().slice(0, 10), t[name].gain])),
+      trades: r.fast.trades.filter((t) => t[name].result === "traded").map((t) => [new Date(t.time_ms).toISOString().slice(0, 16).replace("T", " "), t.symbol.replace(/USDT$/, ""), t.side === "buy" ? 1 : -1, 0.1 * t[name].gain, null, t.rate]).reverse(),
     });
     return [
-      { label: "Slow, the trend", gains: gainsOf(s.slow.line), trades: byDay(r.slow.trades.filter((t) => t[5] === 0 && t[3]).map((t) => [t[3].slice(0, 10), t[4]])) },
+      { label: "Slow, the trend", gains: gainsOf(s.slow.line), trades: r.slow.trades.filter((t) => t[5] === 0 && t[3]).map((t) => [t[3], t[0], t[1], t[4] / 100, t[2]]) },
       { label: "Fast, from our server", ...fast("real") },
       { label: "Fast, as if from Tokyo", guess: true, ...fast("tokyo") },
     ];
@@ -176,7 +167,8 @@
   // ---------- equity curves with their statistics ----------
   const dollars = (x) => `$${fmt(x, 0)}`;
 
-  // curve: { gains: a share of the account by day, before: the same without fees, trades: [[day, how many, winners]] }
+  // curve: { gains: a share of the account by day, before: the same without fees, trades }
+  // trades: [closed (UTC), coin, 1 or -1, result as a share of the account, opened or null, funding rate], newest first
   // from and to: positions of the first day and of the one after the last
   function statistics(curve, days, from, to) {
     const gains = curve.gains.slice(from, to), n = gains.length;
@@ -193,31 +185,41 @@
     const deviation = Math.sqrt(gains.reduce((a, g) => a + (g - mean) ** 2, 0) / (n - 1));
     const months = new Map();
     gains.forEach((g, i) => { const m = days[from + i].slice(0, 7); months.set(m, (months.get(m) ?? 1) * (1 + g)); });
-    const trades = curve.trades.filter(([i]) => i >= from && i < to);
+    const trades = inside(curve.trades, days[from], days[to - 1]);
     const enough = n >= 30; // a yearly number from a few days means nothing
     return {
       line, money: now, drop: 100 * drop, year: enough ? yearly(gains) : null, before: enough && curve.before ? yearly(curve.before.slice(from, to)) : null,
       sharpe: enough && deviation > 0 ? (mean / deviation) * Math.sqrt(365) : null,
-      trades: trades.reduce((a, t) => a + t[1], 0), won: trades.reduce((a, t) => a + t[2], 0),
+      trades: trades.length, won: trades.filter((t) => t[3] > 0).length,
       months: months.size, up: [...months.values()].filter((v) => v > 1).length,
     };
   }
 
-  // the chart, the years to choose from and the table. Every period starts again with the same money
+  // the chart, the table of its numbers and the months. Every period starts again with the same money
   function equity(curves, start, capital) {
     const days = curves[0].gains.map((_, i) => new Date(Date.parse(start) + i * 864e5).toISOString().slice(0, 10));
     const years = [...new Set(days.map((d) => d.slice(0, 4)))];
     const periods = years.length > 1 ? [["All", 0, days.length], ...years.map((y) => [y, days.findIndex((d) => d.startsWith(y)), days.findLastIndex((d) => d.startsWith(y)) + 1])] : [["All", 0, days.length]];
+    const top = el("div"), months = monthTable(curves, days, (month) => {
+      show(month === shown ? periods[0] : month);
+      if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: "start" }); // the chart is above the table
+    });
+    const trades = tradesBox(curves, capital);
     const root = el("div", "rs-equity");
+    let shown = null;
 
+    // a period: [name, first day, the one after the last, the name again if it is a single month]
     function show(chosen) {
+      shown = chosen;
+      months.mark(chosen);
       const [, from, to] = chosen, stats = curves.map((c) => statistics(c, days, from, to));
       const pick = el("div", "rs-periods");
-      for (const p of periods) {
+      const choices = chosen[3] ? [...periods, chosen] : periods; // a month chosen in the table is one more button
+      for (const p of choices) {
         const button = el("button", "", p[0]);
         button.type = "button";
         button.setAttribute("aria-pressed", String(p === chosen));
-        button.addEventListener("click", () => { show(p); root.querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); });
+        button.addEventListener("click", () => { show(p); top.querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); });
         pick.append(button);
       }
       const key = el("div", "rs-key"), box = el("div", "rs-lines");
@@ -235,11 +237,65 @@
         values.forEach((v, k) => { v.textContent = dollars(capital * stats[k].line[i]); });
       };
       read(to - from - 1);
-      root.replaceChildren(...(periods.length > 1 ? [pick] : []), key, box, statTable(curves, stats, capital));
+      top.replaceChildren(...(choices.length > 1 ? [pick] : []), key, box, statTable(curves, stats, capital, chosen[3]));
+      trades.show(days[from], days[to - 1]);
       requestAnimationFrame(() => box.isConnected && equityChart(box, curves, stats, days, from, capital, read));
     }
     show(periods[0]);
+    root.append(top, el("h3", "", "Every month, gain in %"), months.box, el("p", "rs-note", `${months.partial ? "* So far. " : ""}Choose a month to see only that month in the chart and in the trades.`), trades.box);
     return root;
+  }
+
+  // one block for each year, with a row for each curve, so that a month is compared from top to bottom.
+  // Returns { box, partial, mark }. pick(period) is called with the month chosen, mark(period) shows which one it is
+  function monthTable(curves, days, pick) {
+    const where = new Map(); // month -> its period
+    days.forEach((d, i) => {
+      const key = d.slice(0, 7);
+      if (!where.has(key)) where.set(key, [`${MONTHS[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}`, i, i, true]);
+      where.get(key)[2] = i + 1;
+    });
+    const last = days.at(-1).slice(0, 7), partial = nextDay(days.at(-1)).slice(0, 7) === last;
+    const gain = (c, from, to) => 100 * (c.gains.slice(from, to).reduce((v, g) => v * (1 + g), 1) - 1);
+    const all = curves.flatMap((c) => [...where.values()].map(([, from, to]) => Math.abs(gain(c, from, to))));
+    const deepest = Math.max(4, Math.min(10, Math.max(...all))); // the strongest colour, as in the Strategy tab
+    const box = el("div", "scroll"), table = el("table", "st-months rs-months"), buttons = new Map();
+    for (const year of new Set(days.map((d) => d.slice(0, 4)))) {
+      const body = el("tbody"), head = el("tr", "rs-year");
+      const keys = MONTHS.map((_, m) => `${year}-${String(m + 1).padStart(2, "0")}`);
+      head.append(el("th", "", year), ...keys.map((key, m) => {
+        const cell = el("th", "num");
+        if (!where.has(key)) { cell.textContent = MONTHS[m]; return cell; }
+        const button = el("button", "", MONTHS[m]);
+        button.type = "button";
+        button.setAttribute("aria-label", `Show ${where.get(key)[0]} in the chart`);
+        button.addEventListener("click", () => pick(where.get(key)));
+        buttons.set(where.get(key), button);
+        cell.append(button);
+        return cell;
+      }), el("th", "num", "Year"));
+      body.append(head);
+      for (const c of curves) {
+        const row = el("tr");
+        row.append(el("th", "", c.label));
+        for (const key of keys) {
+          const cell = el("td", "num");
+          if (where.has(key)) {
+            const v = gain(c, ...where.get(key).slice(1, 3));
+            cell.textContent = points(v) + (partial && key === last ? "*" : "");
+            cell.style.background = `rgba(${v > 0 ? "56, 214, 138" : "255, 92, 77"}, ${Math.abs(v) < 0.05 ? 0 : Math.min(0.55, 0.06 + (0.45 * Math.abs(v)) / deepest)})`;
+          }
+          row.append(cell);
+        }
+        const inYear = [...where].filter(([key]) => key.startsWith(year)).map(([, p]) => p);
+        const total = gain(c, inYear[0][1], inYear.at(-1)[2]);
+        row.append(el("td", `num year ${Math.abs(total) < 0.05 ? "" : tone(total)}`, points(total)));
+        body.append(row);
+      }
+      table.append(body);
+    }
+    box.append(table);
+    return { box, partial, mark: (period) => buttons.forEach((button, p) => button.setAttribute("aria-pressed", String(p === period))) };
   }
 
   const colorOf = (k) => (k ? LINES.fast : LINES.slow); // the first curve is the slow one
@@ -263,7 +319,8 @@
     plot.timeScale().subscribeSizeChange((width) => { if (width) plot.timeScale().fitContent(); }); // a new width shows the whole period again
   }
 
-  function statTable(curves, stats, capital) {
+  // oneMonth: without the numbers that need more than a month
+  function statTable(curves, stats, capital, oneMonth) {
     const wait = "after 30 days", rate = (x) => (x === null ? wait : `${points(x)}%`);
     const rows = [
       [`${dollars(capital)} became`, (s) => dollars(capital * s.money)],
@@ -274,7 +331,8 @@
       ["Trades closed", (s) => fmt(s.trades, 0)],
       ["Winners", (s) => (s.trades ? `${fmt((100 * s.won) / s.trades, 0)}%` : "none yet")],
       ["Months with a gain", (s) => `${s.up} of ${s.months}`],
-    ].filter(([name]) => name !== "Before fees, a year" || curves.every((c) => c.before));
+    ].filter(([name]) => name !== "Before fees, a year" || curves.every((c) => c.before))
+      .filter(([name]) => !oneMonth || !["Gain a year", "Before fees, a year", "Sharpe", "Months with a gain"].includes(name));
     const box = el("div", "scroll"), table = el("table", "rs-stats"), top = el("thead"), head = el("tr"), body = el("tbody");
     head.append(el("th"));
     for (const c of curves) {
@@ -293,21 +351,114 @@
     return box;
   }
 
-  function tradeTable(trades) {
-    const box = el("div", "scroll"), table = el("table"), head = el("tr"), body = el("tbody");
-    for (const [text, cls] of [["Payment, UTC", ""], ["Contract", ""], ["Result", "num"], ["Funding", "num"], ["Side", ""], ["Late", "num"]]) head.append(el("th", cls, text));
-    for (const t of trades) {
-      const row = el("tr"), done = t.real.result === "traded";
-      row.append(el("td", "", new Date(t.time_ms).toISOString().slice(0, 16).replace("T", " ")), el("td", "", t.symbol),
-        el("td", `num ${done ? tone(t.real.gain) : "muted"}`, done ? `${points2(100 * t.real.gain)}%` : t.real.result), el("td", "num", `${points2(100 * t.rate)}%`), el("td", "", t.side),
-        el("td", "num", done ? `${fmt(t.real.late_ms / 1000, 2)} s` : ""));
+  // ---------- the trades of one curve in the period chosen ----------
+  const cash = (x, d = 0) => `${x > 0 ? "+" : x < 0 ? "−" : ""}$${fmt(Math.abs(x), d)}`;
+  const EDGES = [-40, -20, -10, 0, 10, 20, 50, 100]; // dollars, on an account of $10,000
+  const ORDERS = { new: ["Newest", (a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0)], best: ["Best", (a, b) => b[3] - a[3]], worst: ["Worst", (a, b) => a[3] - b[3]] };
+  const ROWS = 15;
+  const inside = (trades, first, last) => trades.filter((t) => t[0].slice(0, 10) >= first && t[0].slice(0, 10) <= last);
+
+  // { box, show }. show(first day, last day) draws the trades that closed in between
+  function tradesBox(curves, capital) {
+    const box = el("div"), body = el("div"), tools = el("div", "mk-tools"), who = el("div", "seg rs-who");
+    who.setAttribute("role", "group");
+    who.setAttribute("aria-label", "Strategy");
+    let curve = curves[0], order = "new", page = 0, days = ["", ""];
+    buildSeg(who, curves.map((c, k) => [String(k), c.label]), "0", (k) => { curve = curves[Number(k)]; page = 0; draw(); });
+    tools.append(who);
+    box.append(el("h3", "", "Trades"), tools, body);
+
+    function draw() {
+      const list = inside(curve.trades, ...days);
+      if (!list.length) { body.replaceChildren(el("p", "rs-note", "No trades closed in this period.")); return; }
+      const two = el("div", "rs-two");
+      two.append(endings(list, capital), summary(list, capital));
+      const sort = el("div", "seg"), bar = el("div", "mk-tools rs-sort"), table = el("div");
+      sort.setAttribute("role", "group");
+      sort.setAttribute("aria-label", "Order");
+      const rows = () => table.replaceChildren(...tradeList([...list].sort(ORDERS[order][1]), capital, page, (p) => { page = p; rows(); }));
+      buildSeg(sort, Object.entries(ORDERS).map(([k, [label]]) => [k, label]), order, (k) => { order = k; page = 0; rows(); });
+      bar.append(sort, el("span", "rs-day", `${fmt(list.length, 0)} ${list.length === 1 ? "trade" : "trades"}, result on an account of ${dollars(capital)}`));
+      rows();
+      body.replaceChildren(two, bar, table);
+    }
+    return { box, show: (first, last) => { days = [first, last]; page = 0; draw(); } };
+  }
+
+  // how many trades ended with each result
+  function endings(list, capital) {
+    const money = list.map((t) => capital * t[3]), box = el("div"), bins = el("div", "st-bins");
+    const count = Array.from({ length: EDGES.length + 1 }, (_, i) => money.filter((x) => (i === 0 || x > EDGES[i - 1]) && (i === EDGES.length || x <= EDGES[i])).length);
+    const name = (i) => (i === 0 ? `below ${cash(EDGES[0])}` : i === EDGES.length ? `above ${cash(EDGES.at(-1))}` : `${cash(EDGES[i - 1])} to ${cash(EDGES[i])}`);
+    count.forEach((n, i) => {
+      const row = el("div", "st-bin rs-bin"), bar = el("div", `st-bin-bar ${i <= EDGES.indexOf(0) ? "lost" : "won"}`), fill = el("i");
+      fill.style.width = `${(100 * n) / Math.max(...count)}%`;
+      if (!n) fill.style.minWidth = "0";
+      bar.append(fill);
+      row.append(el("span", "st-num", name(i)), bar, el("span", "st-num", fmt(n, 0)));
+      bins.append(row);
+    });
+    box.append(el("h4", "", "How they ended"), bins);
+    return box;
+  }
+
+  function summary(list, capital) {
+    const money = list.map((t) => capital * t[3]), won = money.filter((x) => x > 0), lost = money.filter((x) => x <= 0);
+    const sum = (a) => a.reduce((x, y) => x + y, 0), mean = (a) => (a.length ? cash(sum(a) / a.length, 2) : "none");
+    const coins = new Map();
+    list.forEach((t, i) => coins.set(t[1], (coins.get(t[1]) ?? 0) + money[i]));
+    const order = [...coins].sort((a, b) => b[1] - a[1]), gave = order.filter(([, x]) => x > 0).slice(0, 3), cost = order.filter(([, x]) => x < 0).slice(-3).reverse();
+    const names = (part) => part.map(([coin, x]) => `${coin} ${cash(x)}`).join(", ");
+    const top = [...money].sort((a, b) => b - a), sold = list.filter((t) => t[2] < 0).length;
+    const held = list.filter((t) => t[4]).map((t) => (utc(t[0]) - utc(t[4])) / 864e5);
+    const rows = [
+      ["Average trade", mean(money)], ["Average winner", mean(won)], ["Average loser", mean(lost)],
+      ["Best and worst", `${cash(top[0])} and ${cash(top.at(-1))}`],
+      list.length > 10 && ["All without the best 5", `${cash(sum(top.slice(5)))} of ${cash(sum(money))}`],
+      ["Bought and sold short", `${fmt(list.length - sold, 0)} and ${fmt(sold, 0)}`],
+      held.length && ["Average time held", `${fmt(sum(held) / held.length, 1)} days`],
+      gave.length && ["Coins that gave most", names(gave)], cost.length && ["Coins that cost most", names(cost)],
+    ].filter(Boolean);
+    const box = el("div"), table = el("table", "rs-stats rs-sum"), body = el("tbody");
+    for (const [name, value] of rows) {
+      const row = el("tr");
+      row.append(el("td", "", name), el("td", "num", value));
       body.append(row);
     }
-    const top = el("thead");
+    table.append(body);
+    box.append(el("h4", "", "In numbers"), table);
+    return box;
+  }
+
+  const utc = (text) => Date.parse(`${text.replace(" ", "T")}Z`);
+
+  // one page of the list and the buttons to move
+  function tradeList(list, capital, page, go) {
+    const pages = Math.ceil(list.length / ROWS), slow = list.some((t) => t[4]);
+    const box = el("div", "scroll"), table = el("table"), top = el("thead"), head = el("tr"), body = el("tbody");
+    const heads = [["Coin", ""], ["Side", ""], ["Result", "num"], ...(slow ? [["In, UTC", "rs-when"], ["Out, UTC", "rs-when"], ["Days", "num"]] : [["Payment, UTC", "rs-when"], ["Funding", "num"], ["On the order", "num"]])];
+    head.append(...heads.map(([text, cls]) => el("th", cls, text)));
+    for (const [closed, coin, side, share, opened, rate] of list.slice(page * ROWS, (page + 1) * ROWS)) {
+      const row = el("tr"), pill = el("td");
+      pill.append(el("span", `pill ${side > 0 ? "long" : "short"}`, side > 0 ? "LONG" : "SHORT"));
+      row.append(el("td", "", coin), pill, el("td", `num ${tone(share)}`, cash(capital * share, 2)), ...(slow
+        ? [el("td", "rs-time", opened), el("td", "rs-time", closed), el("td", "num", fmt((utc(closed) - utc(opened)) / 864e5, 1))]
+        : [el("td", "rs-time", closed), el("td", "num", `${points2(100 * rate)}%`), el("td", "num", `${points2(1000 * share)}%`)])); // each order is a tenth of the account
+      body.append(row);
+    }
     top.append(head);
     table.append(top, body);
     box.append(table);
-    return box;
+    const pager = el("div", "trades-pager");
+    const button = (label, to) => {
+      const node = el("button", "pager-btn", label);
+      node.type = "button";
+      node.disabled = to < 0 || to >= pages;
+      node.addEventListener("click", () => go(to));
+      return node;
+    };
+    pager.append(button("Previous", page - 1), el("span", "", `page ${page + 1} of ${pages}`), button("Next", page + 1));
+    return pages > 1 ? [box, pager] : [box];
   }
   const points2 = (x) => `${x < 0 ? "−" : "+"}${fmt(Math.abs(x), 2)}`;
 
