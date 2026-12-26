@@ -14,7 +14,8 @@
   let money = null; // the study with the curves: every day since 2021, and the last days added
   let page = null; // what follows the prices and the period on the page, from equity()
   let chosen = "Since 2025"; // the name of the period
-  let numbersOpen = false; // "All the numbers" stays as the person left it when the page is drawn again
+  let view = "months"; // the part open under the chart
+  let who = "slow"; // the strategy of the months and of the trades
 
   const points = (x) => `${Math.abs(x) < 0.05 ? "" : x < 0 ? "−" : "+"}${fmt(Math.abs(x), 1)}`;
   const minus = (x) => `${x <= -0.05 ? "−" : ""}${fmt(Math.abs(x), 1)}`; // no "−0.0"
@@ -101,32 +102,36 @@
     };
   }
 
-  // the chart, the table of its numbers, the months and the trades. Every period starts again with the same money.
-  // Returns the parts of the page and what moves them
-  function equity({ curves, days, capital }) {
+  // the chart, the main numbers beside it, and the parts that follow the period: all the numbers, months and trades.
+  // Every period starts again with the same money. Returns those parts and what moves them
+  function equity({ curves, days, capital, question, answer }) {
     const years = [...new Set(days.map((d) => d.slice(0, 4)))], end = days.length;
     const periods = [["Since 2021", 0, end], ["Since 2025", days.indexOf("2025-01-01"), end], ...years.map((y) => [y, days.findIndex((d) => d.startsWith(y)), days.findLastIndex((d) => d.startsWith(y)) + 1])];
     const start = paper ? days.indexOf(paper.start) : -1; // the first day of the paper trading
     if (start >= 0) periods.push(["Live, since 27 Dec", start, end]);
-    const root = el("div", "rs-equity"), top = el("div"), body = el("div", "rs-account"), plots = el("div"), numbers = el("div"), rest = el("div");
-    const more = el("details", "rs-more"), months = monthTable(curves, days, (month) => {
-      show(month === period ? wide : month); // the same month again goes back
-      if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: "start" }); // the chart is above the table
-    });
-    const trades = tradesBox(curves, capital);
-    body.append(plots, portfolio.side());
-    more.append(el("summary", "", "All the numbers"), rest);
-    more.open = numbersOpen;
-    more.addEventListener("toggle", () => { numbersOpen = more.open; });
-    root.append(top, body, numbers, more, el("h3", "", "Every month, gain in %"), months.box, el("p", "rs-note", `${months.partial ? "* So far. " : ""}Choose a month to see only that month in the chart and in the trades.`));
+    const root = el("div", "rs-equity"), head = el("div", "rs-head"), title = el("div"), pick = el("div", "rs-periods"), top = el("div", "rs-key");
+    const body = el("div", "rs-account"), plots = el("div"), main = el("div", "rs-main"), numbers = el("div", "rs-groups");
+    const months = monthTable(curves, days, (month) => show(month[0] === period[0] ? wide : month), choose); // the same month again goes back
+    const trades = tradesBox(curves, capital, choose);
+    title.append(el("p", "rs-question", question), el("p", "rs-note", answer));
+    head.append(title, pick);
+    body.append(plots, main);
+    root.append(head, top, body);
     let period = null, wide = null; // wide: the last period chosen that is not a month
     let stats = [], chart = null, read = null, pointed = null;
 
     const count = () => { stats = curves.map((c) => statistics(c, days, period[1], period[2])); };
     const fill = () => {
-      numbers.replaceChildren(statTable(curves, stats, capital, period[3]));
-      rest.replaceChildren(moreTable(curves, stats));
+      main.replaceChildren(statTable(curves, stats, capital, period[3]));
+      numbers.replaceChildren(...moreTables(curves, stats));
     };
+
+    // the strategy of the months and of the trades is the same one
+    function choose(source) {
+      who = source;
+      keepFocus(months.box, () => months.draw(period));
+      keepFocus(trades.box, trades.choose);
+    }
 
     // next: [name, first day, the one after the last, true if it is a single month]
     function show(next) {
@@ -135,32 +140,29 @@
       chosen = next[0];
       const [, from, to] = next;
       count();
-      months.mark(next);
-      const pick = el("div", "rs-periods");
-      for (const p of next[3] ? [...periods, next] : periods) { // a month chosen in the table is one more button
+      keepFocus(months.box, () => months.draw(next));
+      pick.replaceChildren(...(next[3] ? [...periods, next] : periods).map((p) => { // a month chosen in the table is one more button
         const button = el("button", "", p[0]);
         button.type = "button";
         button.setAttribute("aria-pressed", String(p === next));
-        button.addEventListener("click", () => { show(p); top.querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); });
-        pick.append(button);
-      }
-      const key = el("div", "rs-key"), day = el("span", "rs-day");
+        button.addEventListener("click", () => { show(p); pick.querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); });
+        return button;
+      }));
+      const day = el("span", "rs-day");
       const values = curves.map((c) => {
         const item = el("span", `rs-line${c.guess ? " guess" : ""}`, c.label), value = el("b");
         item.style.setProperty("--c", LINES[c.source]);
         item.append(value);
-        key.append(item);
-        return value;
+        return [item, value];
       });
-      key.append(day);
       read = (i) => { // the money at the end of day i, under the pointer, or the last one
         pointed = i;
         const at = i ?? to - from - 1;
         day.textContent = days[from + at];
-        values.forEach((v, k) => { v.textContent = dollars(capital * stats[k].line[at]); });
+        values.forEach(([, v], k) => { v.textContent = dollars(capital * stats[k].line[at]); });
       };
       read(null);
-      top.replaceChildren(pick, key);
+      top.replaceChildren(...values.map(([item]) => item), day);
       fill();
       if (chart) chart.remove();
       chart = equityChart(plots, curves, () => stats, days, from, capital, read);
@@ -174,7 +176,7 @@
       if (now.gains.length - 1 !== last) return; // a new day, drawn with the next candle
       curves[0].gains[last] = now.gains[last];
       curves[0].before[last] = now.gains[last] + now.fees[last];
-      months.live();
+      if (!months.box.matches(":hover, :focus-within")) months.draw(period);
       if (period[2] - 1 !== last) return;
       count();
       fill();
@@ -182,13 +184,13 @@
       read(pointed);
     }
     const all = [...periods, ...months.periods];
-    return { root, trades, live, start: () => show(all.find((p) => p[0] === chosen) ?? periods[0]), stop: () => chart && chart.remove() };
+    return { root, numbers, months: months.box, trades, live, start: () => show(all.find((p) => p[0] === chosen) ?? periods[0]), stop: () => chart && chart.remove() };
   }
 
-  // one block for each year, with a row for each curve, so that a month is compared from top to bottom.
-  // Returns { box, partial, periods, mark, live }. pick(period) is called with the month chosen; mark(period) shows which
-  // one it is and leaves only the years of that period; live() counts the last month again
-  function monthTable(curves, days, pick) {
+  // One row for each year of the strategy chosen, or, when the period is inside one year, one row for each strategy, so
+  // that they are compared month by month. Returns { box, periods, draw }. pick(period) is called with the month
+  // chosen, and choose(source) with the strategy; draw(period) draws the years of that period
+  function monthTable(curves, days, pick, choose) {
     const where = new Map(); // month -> its period
     days.forEach((d, i) => {
       const key = d.slice(0, 7);
@@ -197,60 +199,60 @@
     });
     const last = days.at(-1).slice(0, 7), partial = nextDay(days.at(-1)).slice(0, 7) === last;
     const gain = (c, from, to) => 100 * (c.gains.slice(from, to).reduce((v, g) => v * (1 + g), 1) - 1);
-    const all = curves.flatMap((c) => [...where.values()].map(([, from, to]) => Math.abs(gain(c, from, to))));
-    const deepest = Math.max(4, Math.min(10, Math.max(...all))); // the strongest colour
-    const box = el("div", "scroll"), table = el("table", "st-months rs-months"), buttons = new Map(), blocks = new Map(), moving = [];
-    for (const year of new Set(days.map((d) => d.slice(0, 4)))) {
-      const body = el("tbody"), head = el("tr", "rs-year");
-      const keys = MONTHS.map((_, m) => `${year}-${String(m + 1).padStart(2, "0")}`);
-      head.append(el("th", "", year), ...keys.map((key, m) => {
-        const cell = el("th", "num");
-        if (!where.has(key)) { cell.textContent = MONTHS[m]; return cell; }
-        const button = el("button", "", MONTHS[m]);
+    const box = el("div");
+
+    function row(name, c, year, period) {
+      const node = el("tr");
+      node.append(el("th", "", name));
+      const inYear = [...where].filter(([key]) => key.startsWith(year));
+      for (let m = 0; m < 12; m++) {
+        const cell = el("td", "num"), found = inYear.find(([key]) => Number(key.slice(5)) === m + 1);
+        node.append(cell);
+        if (!found) continue;
+        const [key, month] = found, v = gain(c, month[1], month[2]), button = el("button", "", points(v) + (partial && key === last ? "*" : ""));
         button.type = "button";
-        button.setAttribute("aria-label", `Show ${where.get(key)[0]} in the chart`);
-        button.addEventListener("click", () => pick(where.get(key)));
-        buttons.set(where.get(key), button);
+        button.setAttribute("aria-label", `${month[0]}: ${points(v)}%. Show this month in the chart`);
+        button.setAttribute("aria-pressed", String(month[0] === period[0]));
+        button.style.background = `rgba(${v > 0 ? "56, 214, 138" : "255, 92, 77"}, ${Math.abs(v) < 0.05 ? 0 : Math.min(0.55, 0.06 + 0.045 * Math.abs(v))})`; // the strongest colour from 10% on
+        button.addEventListener("click", () => pick(month));
         cell.append(button);
-        return cell;
-      }), el("th", "num", "Year"));
-      body.append(head);
-      for (const c of curves) {
-        const row = el("tr");
-        row.append(el("th", "", c.label));
-        for (const key of keys) {
-          const cell = el("td", "num");
-          const draw = () => {
-            const v = gain(c, ...where.get(key).slice(1, 3));
-            cell.textContent = points(v) + (partial && key === last ? "*" : "");
-            cell.style.background = `rgba(${v > 0 ? "56, 214, 138" : "255, 92, 77"}, ${Math.abs(v) < 0.05 ? 0 : Math.min(0.55, 0.06 + (0.45 * Math.abs(v)) / deepest)})`;
-          };
-          if (where.has(key)) draw();
-          if (key === last) moving.push(draw);
-          row.append(cell);
-        }
-        const inYear = [...where].filter(([key]) => key.startsWith(year)).map(([, p]) => p);
-        const sum = el("td");
-        const drawSum = () => {
-          const total = gain(c, inYear[0][1], inYear.at(-1)[2]);
-          sum.className = `num year ${Math.abs(total) < 0.05 ? "" : tone(total)}`;
-          sum.textContent = points(total);
-        };
-        drawSum();
-        if (last.startsWith(year)) moving.push(drawSum);
-        row.append(sum);
-        body.append(row);
       }
-      table.append(body);
-      blocks.set(year, body);
+      const total = gain(c, inYear[0][1][1], inYear.at(-1)[1][2]);
+      node.append(el("td", `num year ${Math.abs(total) < 0.05 ? "" : tone(total)}`, points(total)));
+      return node;
     }
-    box.append(table);
-    const mark = (period) => {
-      buttons.forEach((button, p) => button.setAttribute("aria-pressed", String(p === period)));
-      const first = days[period[1]].slice(0, 4), end = days[period[2] - 1].slice(0, 4);
-      blocks.forEach((body, year) => { body.hidden = year < first || year > end; });
-    };
-    return { box, partial, periods: [...where.values()], mark, live: () => moving.forEach((draw) => draw()) };
+
+    function draw(period) {
+      const first = Number(days[period[1]].slice(0, 4)), end = Number(days[period[2] - 1].slice(0, 4)), one = first === end;
+      const table = el("table", "st-months rs-months"), top = el("thead"), head = el("tr"), body = el("tbody"), scroll = el("div", "scroll");
+      head.append(el("th", "", one ? String(first) : ""), ...MONTHS.map((m) => el("th", "num", m)), el("th", "num", "Year"));
+      const mine = curves.find((c) => c.source === who);
+      body.append(...(one ? curves.map((c) => row(c.label, c, String(first), period)) : Array.from({ length: end - first + 1 }, (_, i) => row(String(first + i), mine, String(first + i), period))));
+      top.append(head);
+      table.append(top, body);
+      scroll.append(table);
+      const tools = el("div", "mk-tools");
+      tools.append(one ? el("span", "rs-day", "All three strategies") : group("Strategy", curves.map((c) => [c.source, c.label]), who, choose));
+      box.replaceChildren(tools, scroll, el("p", "rs-note", `Gain in %. ${partial && days[period[2] - 1].startsWith(last.slice(0, 4)) ? "* So far. " : ""}Click a month to see only that month everywhere on this page, and again to go back.`));
+    }
+    return { box, periods: [...where.values()], draw };
+  }
+
+  // change() draws the buttons of box again; the one with the keyboard focus gets it back
+  function keepFocus(box, change) {
+    const name = (b) => b.getAttribute("aria-label") ?? b.textContent;
+    const had = box.contains(document.activeElement) ? name(document.activeElement) : null;
+    change();
+    if (had) [...box.querySelectorAll("button")].find((b) => name(b) === had)?.focus({ preventScroll: true });
+  }
+
+  // a row of buttons where one is chosen
+  function group(label, items, current, pick) {
+    const seg = el("div", "seg");
+    seg.setAttribute("role", "group");
+    seg.setAttribute("aria-label", label);
+    buildSeg(seg, items, current, pick);
+    return seg;
   }
 
   // the money and, under it, the drop from the highest point. stats(): the numbers now, one for each curve
@@ -316,14 +318,14 @@
   }
 
   // the numbers that are not in the main table. "none" where there are too few days to count
-  function moreTable(curves, stats) {
+  // one table for each group
+  function moreTables(curves, stats) {
     const a = stats[0].long ? " a year" : "", none = "none";
     const pc = (x, d = 1) => (x === null || x === undefined ? none : `${Math.abs(x) < 0.5 / 10 ** d ? "" : x < 0 ? "−" : "+"}${fmt(Math.abs(x), d)}%`);
     const share = (x) => (x === null || x === undefined ? none : `${fmt(x, 0)}%`), ratio = (x) => (x === null ? none : `${x <= -0.005 ? "−" : ""}${fmt(Math.abs(x), 2)}`);
     const month = (m) => `${pc(m[1])}, ${MONTHS[Number(m[0].slice(5)) - 1]} ${m[0].slice(0, 4)}`;
     const several = stats[0].months > 1;
-    return compare(curves, stats, [
-      ["Gain"],
+    const groups = [["Gain", [
       ["Whole period", (s) => pc(s.total)],
       several && ["Average good month", (s) => pc(s.good)],
       several && ["Average bad month", (s) => pc(s.bad)],
@@ -331,7 +333,7 @@
       several && ["Worst month", (s) => month(s.byMonth.at(-1))],
       ["Best day", (s) => pc(s.bestDay)],
       ["Worst day", (s) => pc(s.worstDay)],
-      ["Risk"],
+    ]], ["Risk", [
       ["Drop on the last day", (s) => pc(s.drops.at(-1))],
       ["Sortino", (s) => ratio(s.sortino)],
       stats[0].long && ["Gain a year / worst drop", (s) => ratio(s.drop < 0 ? s.gain / -s.drop : null)],
@@ -339,18 +341,19 @@
       stats.some((s) => s.worstYear !== null) && ["Worst 12 months", (s) => pc(s.worstYear)],
       ["Days below the high", (s) => share(s.below)],
       ["Longest time below", (s) => `${s.longest} ${s.longest === 1 ? "day" : "days"}`],
-      ["Money and costs"],
+    ]], ["Money and costs", [
       ["Account in use, on average", (s, c) => (c.used ? share(s.used) : "10% a trade")],
       ["In bills, on average", (s, c) => (c.idle ? share(s.idle) : "not counted")],
       [`Trading costs${a}`, (s) => pc(s.costs)],
       [`Funding${a}`, (s, c) => (c.funding ? pc(s.funding) : "not counted")],
-    ].filter(Boolean));
+    ]]];
+    return groups.map(([title, rows]) => compare(curves, stats, rows.filter(Boolean), title));
   }
 
-  // one column for each curve. rows: [name, (statistics, curve) => text], or [name] alone for the title of a group
-  function compare(curves, stats, rows) {
+  // one column for each curve. rows: [name, (statistics, curve) => text]
+  function compare(curves, stats, rows, title = "") {
     const box = el("div", "scroll"), table = el("table", "rs-stats"), top = el("thead"), head = el("tr"), body = el("tbody");
-    head.append(el("th"));
+    head.append(el("th", "rs-group", title));
     for (const c of curves) {
       const cell = el("th", "num", c.label);
       if (c.small) cell.append(el("small", "", c.small));
@@ -358,8 +361,7 @@
     }
     for (const [name, value] of rows) {
       const row = el("tr");
-      if (value) row.append(el("td", "", name), ...stats.map((s, k) => el("td", "num", value(s, curves[k]))));
-      else { const group = el("th", "rs-group", name); group.colSpan = curves.length + 1; row.append(group); }
+      row.append(el("td", "", name), ...stats.map((s, k) => el("td", "num", value(s, curves[k]))));
       body.append(row);
     }
     top.append(head);
@@ -372,57 +374,48 @@
   const cash = (x, d = 0) => `${x > 0 ? "+" : x < 0 ? "−" : ""}$${fmt(Math.abs(x), d)}`;
   const EDGES = [-40, -20, -10, 0, 10, 20, 50, 100]; // dollars, on an account of $10,000
   const ORDERS = { new: ["Newest", () => 0], best: ["Best", (a, b) => b[3] - a[3]], worst: ["Worst", (a, b) => a[3] - b[3]] };
-  const ROWS = 15;
+  const ROWS = 16;
   const inside = (trades, first, last) => trades.filter((t) => t[0] && t[0].slice(0, 10) >= first && t[0].slice(0, 10) <= last);
 
-  // { box, show, part, live }. show(first day, last day) draws the trades that closed in between, and the open ones
-  // if the period goes to the last day; part(name) leaves only one part of the slow one
-  function tradesBox(curves, capital) {
-    const box = el("section", "card st-card rs-trades"), title = el("h2", "", "Trades"), body = el("div"), tools = el("div", "mk-tools"), left = el("div", "tools-group");
-    title.append(el("span", "st-note", `result on an account of ${dollars(capital)}, in the period chosen above`));
-    const group = (label, items, current, pick) => {
-      const seg = el("div", "seg");
-      seg.setAttribute("role", "group");
-      seg.setAttribute("aria-label", label);
-      buildSeg(seg, items, current, pick);
-      return seg;
-    };
-    const end = money.days.at(-1);
-    let curve = curves[0], state = "all", part = "all", order = "new", page = 0, days = ["", ""];
-    tools.append(left);
-    box.append(title, tools, body);
+  // { box, show, choose, part, live }. show(first day, last day) draws the trades that closed in between, and the open ones
+  // if the period goes to the last day; part(name) leaves only one part of the slow one. pick(source): another strategy
+  function tradesBox(curves, capital, pick) {
+    const box = el("div"), body = el("div"), tools = el("div", "mk-tools"), left = el("div", "tools-group"), count = el("span", "rs-day");
+    const end = money.days.at(-1), mineNow = () => curves.find((c) => c.source === who);
+    let curve = mineNow(), state = "all", part = "all", order = "new", page = 0, days = ["", ""];
+    tools.append(left, count);
+    box.append(tools, body);
 
     function choices() {
-      const again = (change) => (k) => { change(k); page = 0; choices(); draw(); };
-      left.replaceChildren(group("Strategy", curves.map((c) => [c.source, c.label]), curve.source, again((k) => { curve = curves.find((c) => c.source === k); })));
-      if (curve.source !== "slow") return; // the fast one leaves after a minute and has one part
-      left.append(
+      const again = (change) => (k) => { change(k); page = 0; draw(); };
+      left.replaceChildren(group("Strategy", curves.map((c) => [c.source, c.label]), who, pick));
+      if (curve.source === "slow") left.append( // the fast one leaves after a minute and has one part
         group("Open or closed", [["all", "All"], ["open", "Open"], ["closed", "Closed"]], state, again((k) => { state = k; })),
         group("Part", [["all", "Both"], ["Trend", "Trend"], ["Flag", "Flag"]], part, again((k) => { part = k; })),
       );
+      left.append(group("Order", Object.entries(ORDERS).map(([k, [label]]) => [k, label]), order, again((k) => { order = k; })));
     }
-
-    choices();
 
     function draw() {
       const slow = curve.source === "slow", mine = curve.trades.filter((t) => !slow || part === "all" || t[6] === part);
       const closed = slow && state === "open" ? [] : inside(mine, ...days);
       const open = !slow || state === "closed" || days[1] !== end ? [] : mine.filter((t) => !t[0]);
       const list = [...open, ...closed];
+      count.textContent = [closed.length && `${fmt(closed.length, 0)} closed`, open.length && `${open.length} open`].filter(Boolean).join(", ");
       if (!list.length) { body.replaceChildren(el("p", "rs-note", "No trades here in this period.")); return; }
-      const two = el("div", "rs-two");
-      if (closed.length) two.append(endings(closed, capital), summary(closed, capital));
-      const bar = el("div", "mk-tools rs-sort"), table = el("div");
-      const rows = () => table.replaceChildren(...tradeList([...list].sort(ORDERS[order][1]), capital, page, slow, (p) => { page = p; rows(); }));
-      const sort = group("Order", Object.entries(ORDERS).map(([k, [label]]) => [k, label]), order, (k) => { order = k; page = 0; rows(); });
-      bar.append(sort, el("span", "rs-day", [closed.length && `${fmt(closed.length, 0)} closed`, open.length && `${open.length} open`].filter(Boolean).join(", ")));
+      const split = el("div", "rs-split"), table = el("div"), about = el("div");
+      const sorted = [...list].sort(ORDERS[order][1]);
+      const rows = () => table.replaceChildren(...tradeList(sorted, capital, page, slow, (p) => { page = p; rows(); }));
       rows();
-      body.replaceChildren(two, bar, table);
+      if (closed.length) about.append(endings(closed, capital), summary(closed, capital));
+      split.append(table, about);
+      body.replaceChildren(split, el("p", "rs-note", `Results on an account of ${dollars(capital)}, in the period chosen above.`));
     }
+    const choose = () => { curve = mineNow(); page = 0; choices(); draw(); };
     return {
-      box,
-      show: (first, last) => { days = [first, last]; page = 0; draw(); },
-      part: (name) => { curve = curves[0]; part = name; state = "all"; page = 0; choices(); draw(); },
+      box, choose,
+      show: (first, last) => { days = [first, last]; choose(); },
+      part: (name) => { part = name; state = "all"; pick("slow"); },
       live: () => { if (curve.source !== "slow" || box.matches(":hover, :focus-within")) return; curve.trades = portfolio.trades(); draw(); },
     };
   }
@@ -457,7 +450,7 @@
     for (const x of money) { run = x <= 0 ? run + 1 : 0; streak = Math.max(streak, run); }
     const rows = [
       ["Average trade", mean(money)], ["Average winner", mean(won)], ["Average loser", mean(lost)],
-      won.length && lost.length && ["Average winner / average loser", fmt((sum(won) / won.length) / -(sum(lost) / lost.length), 1)],
+      won.length && lost.length && ["Winner / loser", fmt((sum(won) / won.length) / -(sum(lost) / lost.length), 1)],
       won.length && lost.length && ["Won / lost in total", fmt(sum(won) / -sum(lost), 2)],
       ["Losses in a row", String(streak)],
       ["Best and worst", `${cash(top[0])} and ${cash(top.at(-1))}`],
@@ -565,22 +558,59 @@
     }
   }
 
-  // builds the whole page, with the period chosen before
+  // the parts under the chart, one at a time
+  function views(parts) {
+    const card = el("section", "card rs-card rs-views"), tabs = el("div", "rs-tabs");
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Details");
+    const all = parts.map(([key, label, ...content]) => {
+      const tab = el("button", "", label), panel = el("div", "rs-panel");
+      tab.type = "button";
+      tab.id = `rs-tab-${key}`;
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", `rs-panel-${key}`);
+      panel.id = `rs-panel-${key}`;
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.append(...content);
+      tab.addEventListener("click", () => open(key));
+      return { key, tab, panel };
+    });
+    function open(next) {
+      view = next;
+      for (const { key, tab, panel } of all) {
+        tab.setAttribute("aria-selected", String(key === view));
+        panel.hidden = key !== view;
+      }
+    }
+    tabs.append(...all.map((v) => v.tab));
+    card.append(tabs, ...all.map((v) => v.panel));
+    open(view);
+    return { card, open };
+  }
+
+  // builds the whole page, with the period, the strategy and the part open before
   function draw() {
     money = allDays();
     const place = scrollY, account = equity({ ...money, curves: money.curves.filter((c) => c.chart) });
-    const head = el("header"), first = el("section", "card rs-card"), second = el("section", "card rs-card");
-    head.append(el("h2", "", "Can a slower trader keep an edge against faster ones?"), el("p", "rs-intro", ANSWER), portfolio.statusLine());
-    first.append(el("p", "rs-question", money.question), el("p", "rs-note", money.answer), account.root);
-    second.append(el("p", "rs-question", "What do being late and having rivals cost?"), el("p", "rs-note", "Grey numbers may be only luck: zero is inside their 95% interval. The rivals are an estimate: others with the same signals who always buy and sell just before us."), late());
-    const notes = el("ul", "rs-notes"), how = el("details", "rs-more rs-how");
+    const head = el("header", "rs-top"), first = el("section", "card rs-card"), notes = el("ul", "rs-notes"), now = el("div", "rs-now");
+    head.append(el("h2", "", "Can a slower trader keep an edge against faster ones?"), portfolio.statusLine(), el("p", "rs-intro", ANSWER));
+    first.append(account.root);
     notes.append(...money.notes.map((n) => el("li", "", n)));
-    how.append(el("summary", "", "How this was calculated"), notes);
+    now.append(portfolio.side(), portfolio.expected());
+    const details = views([
+      ["months", "Months", account.months],
+      ["trades", "Trades", account.trades.box],
+      ["numbers", "All the numbers", account.numbers],
+      ["late", "Delay and rivals", el("p", "rs-note", "What being late and having rivals cost. Grey numbers may be only luck: zero is inside their 95% interval. The rivals are an estimate: others with the same signals who always buy and sell just before us."), late()],
+      ["slow", "Inside the slow one", portfolio.parts(), now],
+      ["how", "How it was calculated", notes],
+    ]);
     if (page) page.stop();
     page = account;
-    $("strategies").replaceChildren(head, first, second, portfolio.parts(), portfolio.expected(), account.trades.box, how);
+    $("strategies").replaceChildren(head, first, details.card);
     account.start();
-    portfolio.showTrades = (part) => { account.trades.part(part); account.trades.box.scrollIntoView({ block: "start" }); };
+    portfolio.showTrades = (part) => { account.trades.part(part); details.open("trades"); details.card.scrollIntoView({ block: "start" }); };
     scrollTo({ top: place, behavior: "instant" });
   }
 
