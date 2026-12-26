@@ -8,7 +8,8 @@ Usage: uv run python tools/paper_funding.py [--out site/static/research/paper.js
 
 Contracts pay funding on the hour. A little before each hour it asks for the rates. For the
 contracts about to pay 1 percent or more it records the best prices from 15 seconds before
-to 70 after, and then does the sums. The record starts on the next day in UTC, so that it
+to 70 after, and then does the sums. It also keeps the best 20 levels of the book, which the
+sums do not use: they are there to find out what larger orders would have paid. The record starts on the next day in UTC, so that it
 covers whole days like the slow strategy beside it. --once follows only the next hour, and
 counts it from today.
 """
@@ -73,8 +74,18 @@ def parse_quote(raw, seen_ms):
     return m["s"], Quote(m["T"], seen_ms, bid, bid * float(m["B"]), ask_, ask_ * float(m["A"]))
 
 
-async def record(symbols, until_ms, connect=None, clock=now_ms):
-    """The quotes of these contracts until until_ms: symbol -> list, oldest first. It
+def parse_book(raw, seen_ms):
+    """One message with the best levels to (symbol, [time_ms, seen_ms, bids, asks]), or None
+    for anything else. A level is [price, quantity], best first."""
+    m = json.loads(raw)
+    if m.get("e") != "depthUpdate":
+        return None
+    bids, asks = ([[float(price), float(size)] for price, size in m[side]] for side in ("b", "a"))
+    return m["s"], [m["T"], seen_ms, bids, asks]
+
+
+async def record(symbols, until_ms, connect=None, clock=now_ms, stream="bookTicker", parse=parse_quote):
+    """What one stream says of these contracts until until_ms: symbol -> list, oldest first. It
     stops early if the connection fails: a payment with a hole in it is not traded."""
     if connect is None:
         import websockets
@@ -83,9 +94,9 @@ async def record(symbols, until_ms, connect=None, clock=now_ms):
     tape = {s: [] for s in symbols}
     try:
         async with asyncio.timeout(max(0, until_ms - clock()) / 1000):
-            async with connect(STREAM + "/".join(f"{s.lower()}@bookTicker" for s in symbols)) as ws:
+            async with connect(STREAM + "/".join(f"{s.lower()}@{stream}" for s in symbols)) as ws:
                 async for raw in ws:
-                    parsed = parse_quote(raw, clock())
+                    parsed = parse(raw, clock())
                     if parsed is not None and parsed[0] in tape:
                         tape[parsed[0]].append(parsed[1])
     except TimeoutError:
@@ -114,11 +125,11 @@ async def way_back(tries=5):
     return await asyncio.to_thread(measure)
 
 
-def save_tape(folder, payment_ms, coins, send_ms):
-    """Keep the quotes, so that the sums can be done again."""
+def save_tape(folder, payment_ms, coins, send_ms, books):
+    """Keep the quotes, so that the sums can be done again, and the levels of the book."""
     folder.mkdir(parents=True, exist_ok=True)
     name = datetime.fromtimestamp(payment_ms / 1000, UTC).strftime("%Y-%m-%dT%H.json.gz")
-    rows = {s: {"rate": rate, "quotes": [[q.time_ms, q.seen_ms, q.bid, q.bid_usd, q.ask, q.ask_usd] for q in quotes]} for s, (rate, quotes) in coins.items()}
+    rows = {s: {"rate": rate, "quotes": [[q.time_ms, q.seen_ms, q.bid, q.bid_usd, q.ask, q.ask_usd] for q in quotes], "book": books.get(s, [])} for s, (rate, quotes) in coins.items()}
     with gzip.open(folder / name, "wt") as f:
         json.dump({"payment_ms": payment_ms, "send_ms": send_ms, "coins": rows}, f)
 
@@ -135,15 +146,18 @@ async def follow(payment_ms, tape_folder):
         return {}, None
     send_ms = await way_back()
     await sleep_until(payment_ms - 15_000)
-    recording = asyncio.create_task(record(list(near), payment_ms + AFTER_MS))
+    until_ms = payment_ms + AFTER_MS
+    recording = asyncio.create_task(record(list(near), until_ms))
+    # on a connection of its own, so that it does not hold back the quotes
+    levels = asyncio.create_task(record(list(near), until_ms, stream="depth20@100ms", parse=parse_book))
     try:
         await sleep_until(payment_ms - CONFIRM_MS)
         rates = large(await asyncio.to_thread(ask, "premiumIndex"), payment_ms, MIN_RATE)
     finally:
-        tape = await recording
+        tape, books = await recording, await levels
     coins = {s: (rate, tape[s]) for s, rate in rates.items() if s in tape}
     if coins:
-        save_tape(tape_folder, payment_ms, coins, send_ms)
+        save_tape(tape_folder, payment_ms, coins, send_ms, books)
     return coins, send_ms
 
 

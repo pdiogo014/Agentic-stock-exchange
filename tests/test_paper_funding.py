@@ -1,12 +1,13 @@
 """Paper trading of the jump after a funding payment, on quotes made by hand."""
 import asyncio
+import gzip
 import json
 
 import pytest
 
 from src.paper.funding import FEE, Quote, add_payment, fill, find_signal, new_account, trade
 from tools import paper_funding
-from tools.paper_funding import large, parse_quote, record
+from tools.paper_funding import large, parse_book, parse_quote, record, save_tape
 
 T = 1_000_000
 
@@ -110,6 +111,27 @@ def test_a_message_becomes_a_quote_in_dollars():
     assert symbol == "AUSDT"
     assert quote == Quote(T, T + 140, 2.0, 200.0, 2.01, pytest.approx(100.5))
     assert parse_quote('{"result": null}', T) is None
+
+
+def test_the_levels_of_the_book_are_read_from_their_own_stream():
+    message = {"e": "depthUpdate", "s": "AUSDT", "b": [["2.00", "100"], ["1.99", "30"]], "a": [["2.01", "50"]], "T": T, "E": T + 1}
+    assert parse_book(json.dumps(message), T + 140) == ("AUSDT", [T, T + 140, [[2.0, 100.0], [1.99, 30.0]], [[2.01, 50.0]]])
+    urls = []
+
+    def connect(url):
+        urls.append(url)
+        return FakeSocket([message, MESSAGE], True)
+
+    tape = asyncio.run(record(["AUSDT"], T + 50, connect, clock=lambda: T, stream="depth20@100ms", parse=parse_book))
+    assert urls[0].endswith("/ausdt@depth20@100ms") and len(tape["AUSDT"]) == 1
+
+
+def test_a_tape_keeps_the_quotes_and_the_book(tmp_path):
+    save_tape(tmp_path, T, {"AUSDT": (-0.01, [q(0, 100)])}, 120, {"AUSDT": [[T, T + 140, [[2.0, 100.0]], []]]})
+    [path] = tmp_path.iterdir()
+    with gzip.open(path, "rt") as f:
+        coin = json.load(f)["coins"]["AUSDT"]
+    assert len(coin["quotes"]) == 1 and coin["book"] == [[T, T + 140, [[2.0, 100.0]], []]]
 
 
 class FakeSocket:

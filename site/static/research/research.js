@@ -17,7 +17,7 @@
   // ---------- the days after the study ----------
   const nextDay = (day) => new Date(Date.parse(day) + 864e5).toISOString().slice(0, 10);
 
-  // The study ends on a fixed day. From there on each curve goes on with what the server writes: the trend of the
+  // The study ends on a fixed day. From there on each curve goes on with what the server writes: the account of the
   // Strategy tab and the paper trading. So the last month is always there, even before it is over
   function upToDate(study, live) {
     const dayAt = (i) => new Date(Date.parse(study.start) + i * 864e5).toISOString().slice(0, 10);
@@ -33,8 +33,8 @@
     return { ...study, end, curves: curves.map((c) => ({ ...c, gains: c.gains.slice(0, n), before: c.before.slice(0, n), trades: c.trades.filter((t) => t[0].slice(0, 10) <= end) })) };
   }
 
-  const slowDays = (slow) => ({ start: slow.start, gains: slow.days.trend, fees: slow.costs.trend.map((x) => -x / 100), trades: slowTrades(slow) });
-  const slowTrades = (slow) => slow.trades.filter((t) => t[5] === 0 && t[3]).map((t) => [t[3], t[0], t[1], t[4] / 100, t[2]]).sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0));
+  const slowDays = (slow) => ({ start: slow.start, gains: slow.days.total, fees: slow.costs.trend.map((x, i) => -(x + slow.costs.flag[i]) / 100), trades: slowTrades(slow) });
+  const slowTrades = (slow) => slow.trades.filter((t) => t[3]).map((t) => [t[3], t[0], t[1], t[4] / 100, t[2]]).sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0));
   const fastTrades = (fast, name) => fast.trades.filter((t) => t[name].result === "traded").map((t) => [new Date(t.time_ms).toISOString().slice(0, 16).replace("T", " "), t.symbol.replace(/USDT$/, ""), t.side === "buy" ? 1 : -1, 0.1 * t[name].gain, null, t.rate]).reverse();
 
   // one account of the paper trading, day by day until its last update
@@ -392,10 +392,10 @@
     const changes = (r) => r.points.filter((p) => p.change).map((p) => [p.label, "", change(p)]);
     const box = el("div", "rs-two rs-costs");
     box.append(
-      lateTable("The fast one", "Gain in each year.", ["Late by", ...years], fast.map((c) => [`${c.late} s`, c.where, ...years.map((y) => yearCell(c, days, y))])),
-      lateTable("The slow one", "Taken from a gain of 20% a year since 2021.", ["Late by", "Change a year"], changes(studies["trend-delay"])),
+      lateTable("The fast one", "Gain in each year, with the stop of 5%.", ["Late by", ...years], fast.map((c) => [`${c.late} s`, c.where, ...years.map((y) => yearCell(c, days, y))])),
+      lateTable("The slow one", "Only the trend, its main part. Taken from a gain of 20% a year since 2021.", ["Late by", "Change a year"], changes(studies["trend-delay"])),
       lateTable("The fast one with rivals", "Taken from a gain of 13% a year since 2025, 0.26 s late.", ["Money of the rivals", "Change a year"], changes(studies["fast-rivals"])),
-      lateTable("The slow one with rivals", "Taken from a gain of 20% a year since 2021.", ["Money of the rivals", "Change a year"], changes(studies["trend-rivals"])),
+      lateTable("The slow one with rivals", "Only the trend. Taken from a gain of 20% a year since 2021.", ["Money of the rivals", "Change a year"], changes(studies["trend-rivals"])),
     );
     return box;
   }
