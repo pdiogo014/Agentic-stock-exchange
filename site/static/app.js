@@ -177,20 +177,19 @@ function buildPanel(asset) {
   }
   head.append(id, quote);
 
-  // one tab per market above the screen, with its price and change, like the market list of an exchange
-  const tab = el("button", "tab");
-  tab.type = "button";
-  tab.setAttribute("role", "tab");
-  tab.dataset.asset = asset;
+  // one button per market above the screen, with its price and change, like the market list of an exchange
+  const pick = el("button", "pick");
+  pick.type = "button";
+  pick.dataset.asset = asset;
   const tabTop = el("span", "tab-top");
   tabTop.append(el("span", "tab-name", asset), el("span", "tab-kind", (f.tag || "").toUpperCase()));
   refs.tabPrice = el("span", "tab-price", "--");
   refs.tabChange = el("span", "tab-change flat", "");
   const tabBottom = el("span", "tab-bottom");
   tabBottom.append(refs.tabPrice, refs.tabChange);
-  tab.append(tabTop, tabBottom);
-  tab.addEventListener("click", () => showMarket(asset, true));
-  $("market-tabs").append(tab);
+  pick.append(tabTop, tabBottom);
+  pick.addEventListener("click", () => showMarket(asset, true));
+  $("market-pick").append(pick);
 
   refs.legend = el("div", "legend");
 
@@ -326,7 +325,7 @@ function buildPanel(asset) {
   emptyNote.hidden = true;
   chartBox.append(emptyNote);
 
-  panels[asset] = { card, tab, chart, series, volume, ind, ohlc, refs, tip, chartBox, emptyNote, markerGroups: [], interval: "1m", needsView: true, needsFull: true, hover: false, markerKey: null, barCount: 0, last: null, lastBar: null, lastLine: null, group: Number(groupPick.value), tapeKey: null };
+  panels[asset] = { card, pick, chart, series, volume, ind, ohlc, refs, tip, chartBox, emptyNote, markerGroups: [], interval: "1m", needsView: true, needsFull: true, hover: false, markerKey: null, barCount: 0, last: null, lastBar: null, lastLine: null, group: Number(groupPick.value), tapeKey: null };
   // A hidden chart has no width, and bars placed then get squeezed on the right, with an empty space on the left. So the
   // view waits for the width. With few bars, a new width (window, phone turned) also puts all of them back in view.
   chart.timeScale().subscribeSizeChange((width) => {
@@ -336,7 +335,7 @@ function buildPanel(asset) {
     p.needsView = false;
   });
   // the market seen last time comes back; otherwise the first one
-  if (asset === wantedMarket || (!PAGES.includes(wantedMarket) && !Object.values(panels).some((x) => !x.card.hidden))) showMarket(asset, false);
+  if (asset === saved("market") || !Object.values(panels).some((x) => !x.card.hidden)) showMarket(asset, false);
   buildSeg(rangeSeg, Object.entries(INTERVALS).map(([k, r]) => [k, r.label]), "1m", (key) => {
     panels[asset].interval = key;
     panels[asset].needsView = true;
@@ -353,26 +352,35 @@ function buildPanel(asset) {
   });
 }
 
+// what the person picked last time: "market" is one of the markets, "page" one of the two tabs
+const saved = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private mode: not remembered */ } };
+
 // one market on screen at a time; save: remember it for the next visit (only when the person picked it)
-const STRATEGY = "STRATEGY"; // the tab of strategy.js
-const RESEARCH = "RESEARCH"; // the tab of research.js
-const PAGES = [STRATEGY, RESEARCH]; // they take the place of the market and of the agents below it
-let wantedMarket = (() => { try { return localStorage.getItem("market"); } catch { return null; } })();
 function showMarket(asset, save) {
-  if (save) {
-    wantedMarket = asset;
-    try { localStorage.setItem("market", asset); } catch { /* private mode: not remembered */ }
-  }
+  if (save) remember("market", asset);
   collapse();
-  document.body.classList.toggle("on-page", PAGES.includes(asset));
-  document.dispatchEvent(new CustomEvent("market", { detail: asset }));
   for (const [name, p] of Object.entries(panels)) {
     const on = name === asset;
     p.card.hidden = !on;
-    p.tab.setAttribute("aria-selected", String(on));
+    p.pick.setAttribute("aria-pressed", String(on));
     if (on) { p.needsView = true; if (p.last) renderChart(name, p.last.a); }
   }
 }
+
+// the two tabs. research.js draws Strategies and shows its tab when the data is there
+const MARKETS = "MARKETS", STRATEGIES = "STRATEGIES";
+function showPage(page, save) {
+  if (save) remember("page", page);
+  collapse();
+  document.body.classList.toggle("on-page", page === STRATEGIES);
+  for (const [name, tab] of [[MARKETS, "tab-markets"], [STRATEGIES, "tab-strategies"]]) $(tab).setAttribute("aria-selected", String(name === page));
+  document.dispatchEvent(new CustomEvent("page", { detail: page }));
+  const shown = Object.keys(panels).find((name) => !panels[name].card.hidden);
+  if (page === MARKETS && shown) showMarket(shown, false); // its chart had no width while the page was hidden
+}
+$("tab-markets").addEventListener("click", () => showPage(MARKETS, true));
+$("tab-strategies").addEventListener("click", () => showPage(STRATEGIES, true));
 
 // the last 24 hours from the one hour candles: the open 24 hours ago, the high, low and volume since, and the change to
 // the last price (on the simulated market, 24 simulated hours)
@@ -1627,7 +1635,7 @@ function setLiveState(text) {
   for (const asset of Object.keys(panels)) {
     const kind = panels[asset] && panels[asset].refs.kind;
     if (kind) kind.textContent = `${formatFor(asset).tag.toUpperCase()} · ${text}`;
-    if (panels[asset]) panels[asset].tab.classList.toggle("is-live", text === "live");
+    if (panels[asset]) panels[asset].pick.classList.toggle("is-live", text === "live");
   }
 }
 

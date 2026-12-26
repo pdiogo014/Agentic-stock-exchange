@@ -1,17 +1,23 @@
-/* The Research tab. It uses the cards of style.css and the hiding rules of strategy.css. */
-.rs-tab { order: 10; }
+/* The Strategies tab. It uses the cards of style.css and the hiding rules of strategy.css. */
 .research-view { display: flex; flex-direction: column; gap: 20px; min-width: 0; padding-top: 16px; }
 .research-view[hidden] { display: none; }
 .rs-intro { margin: 8px 0 0; max-width: 80ch; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
 
 /* titles and texts of the two cards */
 .rs-card h3 { margin: 26px 0 4px; font-size: 11px; font-weight: 600; color: var(--ink-2); }
+.rs-card .side-head h3 { margin: 0; }
 .rs-question { margin: 0 0 4px; font-size: 18px; line-height: 1.4; max-width: 60ch; text-wrap: balance; }
 .rs-note { margin: 0 0 12px; font-size: 12.5px; color: var(--muted); max-width: 90ch; }
 
 /* equity curves and their statistics */
-.rs-lines { height: 300px; }
-.rs-periods { display: flex; gap: 6px; margin: 6px 0 10px; }
+.rs-account { display: grid; grid-template-columns: minmax(0, 1fr) 300px; height: 600px; border: 1px solid var(--hair); }
+.rs-plots { display: grid; grid-template-rows: minmax(0, 1fr) auto 150px; min-width: 0; min-height: 0; }
+.rs-lines, .rs-drops { min-width: 0; min-height: 0; }
+@media (max-width: 900px) {
+  .rs-account { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .rs-plots { grid-template-rows: 320px auto 140px; }
+}
+.rs-periods { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
 .rs-periods button { min-height: 32px; padding: 0 12px; border: 1px solid var(--hair); background: none; color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer; }
 .rs-periods button:hover { border-color: var(--muted); }
 .rs-periods button[aria-pressed="true"] { border-color: var(--hl); color: var(--ink); }
@@ -44,6 +50,7 @@
 .rs-time { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
 .rs-stats { margin-top: 14px; }
 .rs-stats th { white-space: normal; vertical-align: bottom; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--ink-2); }
+.rs-stats .rs-group { padding-top: 18px; font-weight: 600; color: var(--ink); }
 .rs-stats th small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
 .rs-stats td:first-child { color: var(--ink-2); font-size: 13px; white-space: normal; }
 
@@ -61,3 +68,4 @@
 .rs-more summary:hover { color: var(--ink); }
 .rs-more summary:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
 .rs-more .mk-tools, .rs-more .rs-notes { margin-top: 10px; }
+.rs-how { margin: 0; }

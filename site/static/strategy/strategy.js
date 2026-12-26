@@ -1,9 +1,10 @@
-// The Strategy tab: the frozen rules (trend on 30 coins, a Bitcoin flag, idle money in Treasury bills).
-// The top is always the whole portfolio; a click on one strategy opens its own curve and statistics under the cards.
-// Everything on it is computed here from strategy/live.json, which a program on the server writes after every 4 hour
-// candle, and strategy/prices.json, the prices now of the coins held. Without them the page shows strategy.json, the
-// result of the last monthly run. Nothing trades: there is no account and no order. Helpers (el, fmt, signed, tone, buildSeg, COLORS, showMarket) come from app.js.
-(() => {
+// The slow strategy of the Strategies tab: the frozen rules (trend on 30 coins, a Bitcoin flag, idle money in Treasury
+// bills). It gives research.js, which draws the page, the days and the trades of the account, and the parts of the page
+// that only this strategy has: stop limits, holding, one card per part and the new test.
+// Everything is computed here from strategy/live.json, which a program on the server writes after every 4 hour
+// candle, and strategy/prices.json, the prices now of the coins held. Without them it uses strategy.json, the
+// result of the last monthly run. Nothing trades: there is no account and no order. Helpers (el, fmt, signed, tone, COLORS) come from app.js.
+const portfolio = (() => {
   const FILES = { live: "strategy/live.json", month: "strategy/strategy.json", prices: "strategy/prices.json" };
   const EVERY = 5000; // time between two looks at the prices
   const OLD = 60000; // prices older than this are not called live
@@ -12,13 +13,10 @@
   const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const PAST = "#c9c9c4"; // the backtest
   const NEW = "#ffd84a"; // days the rules had never seen
-  const ROWS = 12; // trades per page
-  const SIDES = { 1: "long", "-1": "short" };
   const STRATEGIES = ["Trend", "Flag"];
-  // the whole portfolio, and the parts it is made of. gains: its series in data.days; strategy: its
-  // number in the trades; limit: the drop at which it is switched off
+  // the parts it is made of. gains: its series in data.days; strategy: its number in the trades;
+  // limit: the drop at which it is switched off
   const VIEWS = {
-    all: { title: "Trend + flag", gains: "total", limit: "total", source: "" },
     trend: {
       title: "Trend", tag: "30 COINS", gains: "trend", strategy: 0, source: " from the trend alone",
       text: "Follows moves that have already started. It buys coins that are rising and sells short coins that are falling. Each month it takes the 30 most traded coins, with a small part of the account in each. Many small losses, a few large wins.",
@@ -34,12 +32,12 @@
   };
 
   let data = null;
-  let period = "all";
-  let opened = null; // the strategy open under the cards
-  let show = { state: "all", strategy: "all", page: 0 };
+  let period = null; // { from, to, name }: the days that the page shows, as "2025-01-01"
+  let opened = null; // the part open under the cards
   let quote = null; // the last prices.json
   let slowAt = 0; // when the parts that change little were last drawn
-  const plots = {}; // the curve of the portfolio (all) and of the open strategy (one)
+  let plot = null; // the curve of the open part
+  let changed = () => {}; // research.js, told of every change: "prices" or "candle"
   const refs = {};
 
   const iso = (i) => new Date(data.t0 + i * DAY).toISOString().slice(0, 10);
@@ -48,8 +46,8 @@
   const shortDay = (day) => `${day.slice(8, 10)} ${MONTHS[Number(day.slice(5, 7)) - 1]} ${day.slice(2, 4)}`;
   const round = (x, d = 1) => (Math.abs(x) < 0.5 / 10 ** d ? 0 : x); // so that no "-0.0" is shown
   const pct = (x, d = 1) => `${signed(round(x, d), d)}%`;
-  const euro = (x, d = 0) => `€${fmt(x, d)}`;
-  const signedEuro = (x, d = 0) => (x > 0 ? "+" : x < 0 ? "-" : "") + euro(Math.abs(x), d);
+  const dollars = (x, d = 0) => `$${fmt(x, d)}`;
+  const signedDollars = (x, d = 0) => (x > 0 ? "+" : x < 0 ? "-" : "") + dollars(Math.abs(x), d);
   const time = (text) => Date.parse(`${text.replace(" ", "T")}Z`); // "2026-12-05 12:00", UTC
   const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN);
 
@@ -105,64 +103,42 @@
   }
 
   async function look() {
+    let candle = false;
     if (!document.hidden) {
       try {
         quote = await fetchNow(FILES.prices);
         if (quote.candle && quote.candle !== data.candle) {
           take(await fetchNow(FILES.live));
-          renew();
+          candle = true;
         }
       } catch (err) {
         console.warn("strategy prices:", err); // the line under the title says how old the numbers are
       }
       addPrices();
       drawLive();
+      changed(candle ? "candle" : "prices");
     }
     setTimeout(look, EVERY);
   }
 
-  // a new candle: the page is built again, with the same period and strategy open and at the same place
-  function renew() {
-    if (!plots.all) return;
-    for (const k of ["all", "one"]) { if (plots[k]) plots[k].remove(); plots[k] = null; }
-    const again = opened;
-    opened = null;
-    if ($("strategy").hidden) return; // built when it is opened
-    const y = scrollY;
-    build();
-    draw();
-    drawTrades();
-    if (again) toggleOne(again, false);
-    scrollTo({ top: y, behavior: "instant" });
-  }
-
-  // what follows the prices. The parts with buttons are drawn once a minute, and not under the pointer
+  // what follows the prices. The cards have buttons, so they are drawn once a minute, and not under the pointer
   function drawLive() {
     drawTab();
-    if (!plots.all || $("strategy").hidden) return;
-    const n = numbers("all");
-    headline(refs.headline, "all", n);
+    if (!refs.how || $("strategies").hidden) return;
     drawStatus();
-    plots.all.live(n);
     drawHeld();
     const limits = limitsBox();
     refs.limits.replaceWith(limits);
     refs.limits = limits;
-    refs.stats.replaceChildren(...statGroups("all", n));
-    if (opened) {
+    if (opened && period.to === iso(data.last)) {
       const one = numbers(opened);
       headline(refs.oneHeadline, opened, one);
-      plots.one.live(one);
+      plot.live(one);
       refs.oneStats.replaceChildren(...statGroups(opened, one));
     }
     if (Date.now() - slowAt < 60000) return;
     slowAt = Date.now();
-    const busy = (node) => node.matches(":hover, :focus-within");
-    if (!busy(refs.how)) drawCards();
-    if (!busy(refs.tradesCard)) drawTrades();
-    const months = monthsCard("all");
-    refs.months.replaceWith(months);
-    refs.months = months;
+    if (!refs.how.matches(":hover, :focus-within")) drawCards();
   }
 
   function drawStatus() {
@@ -197,25 +173,13 @@
   // the trades that closed inside the period
   const closedIn = (from, to, strategy) => data.trades.filter((t) => t[3] && t[3].slice(0, 10) >= iso(from) && t[3].slice(0, 10) <= iso(to) && (strategy === undefined || t[5] === strategy));
 
-  function periods() {
-    const last = data.last;
-    const monthStart = `${iso(last).slice(0, 7)}-01`;
-    const list = [
-      ["all", "Since 2021", 0],
-      ["check", "Since 2025", indexOf("2025-01-01")],
-      ["month", `${LONG_MONTHS[Number(monthStart.slice(5, 7)) - 1]} ${monthStart.slice(0, 4)}`, indexOf(monthStart)],
-    ];
-    if (iso(last) >= data.live_from) list.push(["live", "New test", indexOf(data.live_from)]);
-    return list;
-  }
-
-  const deviation = (a) => { const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
+  const deviation = (a) => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
 
   function numbers(name) {
     const v = VIEWS[name];
     const gains = data.days[v.gains];
-    const from = periods().find(([k]) => k === period)[2];
-    const to = data.last;
+    const from = indexOf(period.from);
+    const to = Math.min(indexOf(period.to), data.last);
     const n = to - from + 1;
     const p = path(gains, from, to);
     const g = gains.slice(from, to + 1);
@@ -229,10 +193,7 @@
     for (const t of [...trades].reverse()) { losing = t[4] <= 0 ? losing + 1 : 0; streak = Math.max(streak, losing); }
     let worstYear = null; // the worst 365 days in a row
     for (let i = 365; i <= n; i++) worstYear = Math.min(worstYear ?? Infinity, 100 * (p.value[i - 1] / (i > 365 ? p.value[i - 366] : 1) - 1));
-    const part = (key) => { // costs, funding or money used, per day, of the strategies in this view
-      const lists = v.strategy === undefined ? [data[key].trend, data[key].flag] : [data[key][name]];
-      return lists[0].slice(from, to + 1).map((_, i) => lists.reduce((sum, l) => sum + l[from + i], 0));
-    };
+    const part = (key) => data[key][name].slice(from, to + 1); // costs, funding or money used, per day
     const used = name === "bills" ? [] : part("used");
     const years = n / 365;
     const yearly = n >= 360 ? 100 * (p.last ** (365 / n) - 1) : null;
@@ -269,80 +230,43 @@
     return list;
   }
 
-  function build() {
-    const root = $("strategy");
-    root.replaceChildren();
-
-    // what it is, where the test stands, and the period that everything below follows
-    const main = el("article", "card market st-main");
-    const head = el("header", "st-head");
-    const id = el("div", "st-id");
-    const name = el("div", "mk-name");
-    name.append(el("h2", null, VIEWS.all.title), el("span", "kind", "TEST · NO REAL MONEY"));
-    refs.headline = el("p", "st-headline");
+  // the line that says how old the numbers are
+  function statusLine() {
     refs.status = el("p", "st-status");
-    id.append(name, refs.headline, refs.status);
     drawStatus();
-    const live = iso(data.last) >= data.live_from;
-    const steps = el("ol", "st-steps");
-    for (const [title, text, state] of [
-      ["Backtest", "2021 to November 2026", "done"],
-      ["New prices, no money", live ? `since ${longDay(data.live_from)}` : `rehearsal now, counts from ${longDay(data.live_from)}`, "now"],
-      ["Paper trading", "not decided", "next"],
-    ]) {
-      const li = el("li", state);
-      if (state === "now") li.setAttribute("aria-current", "step");
-      li.append(el("strong", null, title), el("span", null, text));
-      steps.append(li);
-    }
-    head.append(id, steps);
+    return refs.status;
+  }
 
-    const tools = el("div", "mk-tools");
-    const key = el("div", "legend");
-    for (const [color, label] of [[PAST, "Backtest"], [NEW, live ? "New prices" : "Rehearsal"]]) {
-      const k = el("span", "key");
-      const s = el("span", "swatch");
-      s.style.background = color;
-      k.append(s, document.createTextNode(label));
-      key.append(k);
-    }
-    tools.append(periodButtons(), key);
-
-    const body = el("div", "st-body");
-    plots.all = buildPlot("all");
-    refs.side = el("aside", "mk-side st-side");
+  // stop limits and open positions, beside the chart
+  function side() {
+    const box = el("aside", "mk-side st-side");
     refs.limits = limitsBox();
-    refs.side.append(refs.limits, holdingBox());
-    body.append(plots.all.node, refs.side);
-    main.append(head, tools, body);
+    box.append(refs.limits, holdingBox());
+    return box;
+  }
 
-    const results = section("Statistics");
-    refs.resultsNote = el("span", "st-note");
-    results.querySelector("h2").append(refs.resultsNote);
-    refs.stats = el("div", "stat-groups");
-    results.append(refs.stats);
-
-    const pair = el("div", "st-pair");
-    refs.months = monthsCard("all");
-    pair.append(refs.months, expectedCard());
-
-    const how = section("The strategies", "click one to see its own curve and statistics");
+  // one card per part and, under them, the part that is open
+  function parts() {
+    const card = section("What the slow one is made of", "click one to see its own curve and statistics");
     refs.how = el("div", "st-how");
     refs.one = el("div", "st-one");
     refs.one.id = "st-one";
-    how.append(refs.how, refs.one);
-
-    refs.tradesCard = tradesCard();
-    root.append(main, results, pair, how, refs.tradesCard);
+    card.append(refs.how, refs.one);
+    if (plot) plot.remove();
+    plot = null; // setPeriod() draws the cards and opens again the part that was open
+    return card;
   }
 
-  // the period buttons are at the top and inside an open strategy; both always show the same choice
-  function periodButtons() {
-    const seg = el("div", "seg st-period");
-    seg.setAttribute("role", "group");
-    seg.setAttribute("aria-label", "Period");
-    buildSeg(seg, periods().map(([k, label]) => [k, label]), period, (k) => { period = k; draw(); });
-    return seg;
+  // the days that the page shows
+  function setPeriod(next) {
+    period = next;
+    if (!refs.how) return;
+    drawCards();
+    if (!opened) return;
+    if (plot) { drawOne(); return; }
+    const again = opened;
+    opened = null;
+    toggleOne(again, false);
   }
 
   // how close the running test is to the two give-up limits
@@ -351,7 +275,7 @@
     const from = indexOf(live ? data.live_from : data.rehearsal_from);
     const box = el("div", "st-limits");
     const top = el("div", "side-head");
-    top.append(el("h3", null, "Stop limits"), el("span", "mid-spread", live ? "worst drop so far" : "rehearsal"));
+    top.append(el("h3", null, "Stop limits of the slow one"), el("span", "mid-spread", live ? "worst drop so far" : "rehearsal"));
     box.append(top);
     const both = [["Whole account", data.days.total, data.limits.total, "stop everything"], ["Flag alone", data.days.flag, data.limits.flag, "remove the flag"]];
     for (const [label, gains, limit, then] of both) {
@@ -373,7 +297,7 @@
   function holdingBox() {
     const box = el("div", "st-holding");
     const top = el("div", "side-head");
-    top.append(el("h3", null, "Holding"), el("span", "mid-spread", data.live ? "now" : `end of ${shortDay(data.end)}`));
+    top.append(el("h3", null, "Slow one, holding"), el("span", "mid-spread", data.live ? "now" : `end of ${shortDay(data.end)}`));
     const used = data.holding.reduce((s, h) => s + Math.abs(h[1]), 0);
     const longs = data.holding.filter((h) => h[1] > 0).length;
     const sum = el("div", "st-split");
@@ -412,11 +336,9 @@
     refs.held.forEach((node, i) => {
       const gain = data.holding[i][3];
       node.className = tone(gain);
-      node.textContent = signedEuro((gain / 100) * data.capital);
+      node.textContent = signedDollars((gain / 100) * data.capital);
     });
   }
-
-  const limitOf = (name) => data.limits[VIEWS[name].limit];
 
   // the account and, under it, its drop from the highest point; draw(n) fills both
   function buildPlot(name) {
@@ -429,7 +351,7 @@
     let n = numbers(name);
     let removed = false;
     let pointed = false; // the pointer is on a day, which stays in the line at the top left
-    const limit = limitOf(name);
+    const limit = data.limits[VIEWS[name].limit];
     const base = (time) => ({
       autoSize: true,
       layout: { background: { type: "solid", color: "transparent" }, textColor: COLORS.text, fontFamily: monoFont(), fontSize: 11 },
@@ -444,7 +366,7 @@
       handleScale: false,
     });
     const quiet = { priceLineVisible: false, lastValueVisible: false, lineWidth: 2 };
-    const account = LightweightCharts.createChart(accountBox, { ...base(false), localization: { priceFormatter: (v) => euro(v) } });
+    const account = LightweightCharts.createChart(accountBox, { ...base(false), localization: { priceFormatter: (v) => dollars(v) } });
     const past = account.addLineSeries({ ...quiet, color: PAST });
     const fresh = account.addLineSeries({ ...quiet, color: NEW });
     past.createPriceLine({ price: data.capital, color: "rgba(241, 241, 238, 0.4)", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: false, title: "" });
@@ -478,7 +400,7 @@
       const line = el("span");
       for (const [label, text, className] of [
         ["", longDay(iso(n.from + i)), ""],
-        ["Account", euro(data.capital * n.value[i]), ""],
+        ["Account", dollars(data.capital * n.value[i]), ""],
         ["Day", pct(gain, 2), tone(gain)],
         ["From the top", `${fmt(100 * n.drop[i], 1)}%`, n.drop[i] < 0 ? "down" : ""],
       ]) {
@@ -532,27 +454,16 @@
   // ---------- parts that follow the period ----------
   function headline(node, name, n) {
     node.replaceChildren(
-      document.createTextNode(`${euro(data.capital)} on ${longDay(iso(n.from))} would be `),
-      el("strong", null, euro(data.capital * n.last)),
+      document.createTextNode(`${dollars(data.capital)} on ${longDay(iso(n.from))} would be `),
+      el("strong", null, dollars(data.capital * n.last)),
       document.createTextNode(` ${data.live ? "now" : `on ${longDay(iso(n.to))}`}${VIEWS[name].source}`),
     );
   }
 
-  function draw() {
-    const n = numbers("all");
-    headline(refs.headline, "all", n);
-    plots.all.draw(n);
-    refs.resultsNote.textContent = `whole portfolio, ${periods().find(([k]) => k === period)[1].replace("Since", "since")}, costs included`;
-    refs.stats.replaceChildren(...statGroups("all", n));
-    document.querySelectorAll(".st-period button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.key === period)));
-    drawCards();
-    if (opened) drawOne();
-  }
-
   // open a strategy under the cards, or close it with a second click
   function toggleOne(name, scroll = true) {
-    if (plots.one) plots.one.remove();
-    plots.one = null;
+    if (plot) plot.remove();
+    plot = null;
     opened = opened === name ? null : name;
     refs.one.replaceChildren();
     drawCards();
@@ -567,23 +478,23 @@
     const close = el("button", "pager-btn", "Close ✕");
     close.type = "button";
     close.addEventListener("click", () => { const card = refs.how.querySelector(`[data-name="${opened}"]`); toggleOne(opened); refs.how.querySelector(`[data-name="${card.dataset.name}"]`).focus(); });
-    buttons.append(periodButtons());
     if (v.strategy !== undefined) {
       const list = el("button", "pager-btn", "Its trades ↓");
       list.type = "button";
-      list.addEventListener("click", () => { refs.strategySeg.querySelector(`[data-key="${v.strategy}"]`).click(); goTo(refs.tradesCard); });
+      list.addEventListener("click", () => { api.showTrades(STRATEGIES[v.strategy]); });
       buttons.append(list);
     }
     buttons.append(close);
     head.append(id, buttons);
-    plots.one = buildPlot(opened);
+    plot = buildPlot(opened);
     const box = el("div", "st-one-plot");
-    box.append(plots.one.node);
+    box.append(plot.node);
     refs.oneStats = el("div", "stat-groups");
     refs.onePair = el("div", "st-pair");
     refs.one.append(head, box, refs.oneStats, refs.onePair);
     drawOne();
     if (scroll) goTo(refs.how.closest(".st-card"));
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => plot && plot.font());
   }
 
   const goTo = (node) => node.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
@@ -599,13 +510,13 @@
   function drawOne() {
     const n = numbers(opened);
     headline(refs.oneHeadline, opened, n);
-    plots.one.draw(n);
+    plot.draw(n);
     refs.oneStats.replaceChildren(...statGroups(opened, n));
     refs.onePair.replaceChildren(monthsCard(opened), ...(opened === "bills" ? [] : [endingsCard(opened, n)]));
     refs.onePair.classList.toggle("one", opened === "bills");
   }
 
-  // the statistics of the portfolio or of one strategy, in groups
+  // the statistics of one part, in groups
   function statGroups(name, n) {
     const best = [...n.months].sort((a, b) => b[1] - a[1]);
     const monthName = (k) => `${MONTHS[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`;
@@ -617,7 +528,7 @@
       return g;
     };
     const total = 100 * (n.last - 1);
-    const money = (x) => signedEuro((x / 100) * data.capital, 2);
+    const money = (x) => signedDollars((x / 100) * data.capital, 2);
     const several = n.months.length > 1;
     const some = n.trades.length > 0;
     const rate = n.yearly === null ? "in the period" : "a year";
@@ -627,7 +538,7 @@
     const sum = (list) => list.reduce((s, x) => s + x, 0);
     const gain = group("Gain", pct(n.yearly ?? total), tone(n.yearly ?? total), n.yearly === null ? "in the period" : "per year on average", [
       ["Whole period", pct(total), tone(total)],
-      ["Account at the end", euro(data.capital * n.last)],
+      ["Account at the end", dollars(data.capital * n.last)],
       ["Months up / down", `${n.good.length} / ${n.bad.length}`],
       ["Average good month", pct(average(n.good)), tone(average(n.good))],
       ["Average bad month", pct(average(n.bad)), tone(average(n.bad))],
@@ -668,22 +579,21 @@
         n.losses.length && ["Biggest loss", money(Math.min(...n.losses)), "down"],
       ] : [["Winners", "none"]]),
       group("Money and costs", `${fmt(mean(n.used), 0)}%`, "", "of the account used, on average", [
-        name === "all" && ["In bills, on average", `${fmt(mean(n.idle), 0)}%`],
         ["Trading costs", `${pct(n.costs)} ${rate}`],
         ["Funding", `${pct(n.funding)} ${rate}`],
         some && ["Average time in a trade", `${fmt(mean(days), 1)} days`],
         some && ["Long / short trades", `${fmt(longs, 0)} / ${fmt(n.trades.length - longs, 0)}`],
         some && ["Losses in a row", String(n.streak)],
         ["Closed in total", fmt(n.trades.length, 0)],
-        some && ["Sum of all trades", signedEuro((sum(all) / 100) * data.capital), tone(sum(all))],
-        n.trades.length > 10 && ["Without the best 5", signedEuro((sum(all.slice(5)) / 100) * data.capital), tone(sum(all.slice(5)))],
+        some && ["Sum of all trades", signedDollars((sum(all) / 100) * data.capital), tone(sum(all))],
+        n.trades.length > 10 && ["Without the best 5", signedDollars((sum(all.slice(5)) / 100) * data.capital), tone(sum(all.slice(5)))],
       ]),
     ];
   }
 
   // one card per strategy: what it does, its main numbers, and a click for the rest
   function drawCards() {
-    refs.how.replaceChildren(...Object.entries(VIEWS).filter(([k]) => k !== "all").map(([key, v]) => {
+    refs.how.replaceChildren(...Object.entries(VIEWS).map(([key, v]) => {
       const n = numbers(key);
       const gain = n.yearly ?? 100 * (n.last - 1);
       const c = el("button", "about-card agent");
@@ -707,7 +617,7 @@
 
   // ---------- how the trades of one strategy ended ----------
   function endingsCard(name, n) {
-    const card = section("How the trades ended", "result on the €10,000 account");
+    const card = section("How the trades ended", "result on the $10,000 account");
     if (!n.trades.length) { card.append(el("p", "st-foot", "No trades closed in this period.")); return card; }
     const euros = n.trades.map((t) => (t[4] / 100) * data.capital);
     const edges = name === "flag" ? [-200, -100, -50, 0, 50, 100, 200, 400] : [-40, -20, -10, 0, 10, 20, 50, 100];
@@ -721,7 +631,7 @@
       const fill = el("i");
       fill.style.width = `${(100 * count) / most}%`;
       bar.append(fill);
-      row.append(el("span", "st-num", `€ ${label(i)}`), bar, el("span", "st-num", fmt(count, 0)));
+      row.append(el("span", "st-num", `$ ${label(i)}`), bar, el("span", "st-num", fmt(count, 0)));
       list.append(row);
     });
     card.append(list);
@@ -733,7 +643,7 @@
       const two = el("div", "st-coins");
       for (const [title, part] of [["Coins that gave most", order.slice(0, k)], ["Coins that cost most", order.slice(order.length - k).reverse()]]) {
         const box = el("div");
-        box.append(el("h4", null, title), kv(part.map(([coin, x]) => [coin, signedEuro(x), tone(x)])));
+        box.append(el("h4", null, title), kv(part.map(([coin, x]) => [coin, signedDollars(x), tone(x)])));
         two.append(box);
       }
       card.append(two);
@@ -784,7 +694,7 @@
 
   // ---------- what to expect from the new test ----------
   function expectedCard() {
-    const card = section("New test against what we expect", `from ${longDay(data.live_from)}`);
+    const card = section("The slow one: new test against what we expect", `from ${longDay(data.live_from)}`);
     const W = 560, H = 250, L = 44, R = 12, T = 10, B = 26, MAX = 12;
     const good = data.expected.good.filter((r) => r[0] <= MAX), none = data.expected.none.filter((r) => r[0] <= MAX);
     const lo = -30, hi = 80;
@@ -822,113 +732,56 @@
       legend.append(k);
     }
     const waiting = data.end < data.live_from ? `The yellow line starts ${data.live ? "on 1 January" : "with January, shown on 4 February"}. ` : "";
-    card.append(legend, svg, el("p", "st-foot", `${waiting}Dark band: half of the good cases. Light band: 9 in 10. In the first months a good strategy and a dead one look almost the same. It takes about a year to tell them apart.`));
-    return card;
-  }
-
-  // ---------- trades ----------
-  function tradesCard() {
-    const card = section("Trades", "result on the €10,000 account");
-    const bar = el("div", "mk-tools");
-    const left = el("div", "tools-group");
-    const a = el("div", "seg"), b = el("div", "seg");
-    a.setAttribute("role", "group"); a.setAttribute("aria-label", "Open or closed");
-    b.setAttribute("role", "group"); b.setAttribute("aria-label", "Strategy");
-    const change = (k) => (v) => { show = { ...show, [k]: v, page: 0 }; drawTrades(); };
-    buildSeg(a, [["all", "All"], ["open", "Open"], ["closed", "Closed"]], show.state, change("state"));
-    buildSeg(b, [["all", "Both"], ["0", "Trend"], ["1", "Flag"]], show.strategy, change("strategy"));
-    left.append(a, b);
-    refs.strategySeg = b;
-    refs.tradeCount = el("span", "mid-spread");
-    bar.append(left, refs.tradeCount);
-    refs.trades = el("table", "st-trades");
-    const scroll = el("div", "scroll");
-    scroll.append(refs.trades);
-    refs.pager = el("div", "trades-pager");
-    card.append(bar, scroll, refs.pager);
-    return card;
-  }
-
-  function drawTrades() {
-    const list = data.trades.filter((t) => (show.state === "all" || (show.state === "open") === !t[3]) && (show.strategy === "all" || String(t[5]) === show.strategy));
-    const pages = Math.max(1, Math.ceil(list.length / ROWS));
-    const head = el("tr");
-    for (const [label, num] of [["Coin"], ["Side"], ["Strategy"], ["In (UTC)"], ["Out (UTC)"], ["Days", 1], ["Result", 1]]) head.append(el("th", num ? "num" : null, label));
-    const thead = el("thead"), tbody = el("tbody");
-    thead.append(head);
-    for (const [coin, side, entry, exit, gain, strategy] of list.slice(show.page * ROWS, (show.page + 1) * ROWS)) {
-      const tr = el("tr", exit ? null : "is-open");
-      const pill = el("td");
-      pill.append(el("span", `pill ${SIDES[side]}`, SIDES[side].toUpperCase()));
-      const out = el("td", "st-time");
-      if (exit) out.textContent = exit; else out.append(el("span", "tr-status open", "OPEN"));
-      const days = ((exit ? time(exit) : data.live ? Date.now() : Date.parse(data.end) + DAY) - time(entry)) / DAY;
-      const money = (gain / 100) * data.capital;
-      tr.append(el("td", "st-name", coin), pill, el("td", null, STRATEGIES[strategy]), el("td", "st-time", entry), out, el("td", "num", fmt(days, 1)), el("td", `num ${tone(money)}`, signedEuro(money, 2)));
-      tbody.append(tr);
+    const steps = el("ol", "st-steps");
+    const running = iso(data.last) >= data.live_from;
+    for (const [title, text, state] of [
+      ["Backtest", "2021 to November 2026", "done"],
+      ["New prices, no money", running ? `since ${longDay(data.live_from)}` : `rehearsal now, counts from ${longDay(data.live_from)}`, "now"],
+      ["Paper trading", "not decided", "next"],
+    ]) {
+      const li = el("li", state);
+      if (state === "now") li.setAttribute("aria-current", "step");
+      li.append(el("strong", null, title), el("span", null, text));
+      steps.append(li);
     }
-    if (!list.length) { const tr = el("tr"), td = el("td", "empty-row", "No trades here"); td.colSpan = 7; tr.append(td); tbody.append(tr); }
-    refs.trades.replaceChildren(thead, tbody);
-    refs.tradeCount.textContent = `${fmt(list.length, 0)} trades, newest first`;
-    const button = (label, step, off) => {
-      const n = el("button", "pager-btn", label);
-      n.type = "button";
-      n.disabled = off;
-      n.addEventListener("click", () => { show.page += step; drawTrades(); });
-      return n;
-    };
-    refs.pager.replaceChildren(button("Newer", -1, show.page === 0), el("span", null, `page ${show.page + 1} of ${pages}`), button("Older", 1, show.page >= pages - 1));
+    const body = el("div", "st-expected"), about = el("div");
+    about.append(steps, legend, el("p", "st-foot", `${waiting}Dark band: half of the good cases. Light band: 9 in 10. In the first months a good strategy and a dead one look almost the same. It takes about a year to tell them apart.`));
+    body.append(about, svg);
+    card.append(body);
+    return card;
   }
 
   // ---------- tab ----------
-  function buildTab() {
-    const tab = el("button", "tab st-tab");
-    tab.type = "button";
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-selected", "false");
-    const top = el("span", "tab-top"), bottom = el("span", "tab-bottom");
-    top.append(el("span", "tab-name", "STRATEGY"), el("span", "tab-kind", "TEST"));
-    refs.tabGain = el("span");
-    refs.tabMonth = el("span", "tab-change flat");
-    bottom.append(refs.tabGain, refs.tabMonth);
-    tab.append(top, bottom);
-    tab.addEventListener("click", () => showMarket(STRATEGY, true));
-    $("market-tabs").append(tab);
-    drawTab();
-    return tab;
-  }
-
+  // the gain of the month so far, on the tab
   function drawTab() {
     const month = iso(data.last).slice(0, 7);
     const gain = [...byMonth(data.days.total, indexOf(`${month}-01`), data.last).values()][0];
+    if (!refs.tabGain) {
+      refs.tabGain = el("span");
+      refs.tabMonth = el("span", "tab-change flat");
+      $("tab-strategies-now").append(refs.tabGain, refs.tabMonth);
+    }
     refs.tabGain.className = `tab-price ${tone(gain)}`;
     refs.tabGain.textContent = pct(gain, data.live ? 2 : 1);
-    refs.tabMonth.textContent = `${MONTHS[Number(month.slice(5)) - 1]} ${data.live ? "so far" : `to day ${Number(data.end.slice(8))}`}`;
+    refs.tabMonth.textContent = `${MONTHS[Number(month.slice(5)) - 1]} ${data.live ? "so far" : `to day ${Number(data.end.slice(8))}`}, slow`;
   }
 
-  function open(on) {
-    $("strategy").hidden = !on;
-    refs.tab.setAttribute("aria-selected", String(on));
-    if (!on || plots.all) return;
-    build(); // the first visit builds the page; the charts need it to be visible
-    draw();
-    drawTrades();
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { for (const p of Object.values(plots)) if (p) p.font(); });
+  // ---------- what research.js uses ----------
+  // [closed (UTC) or null, coin, 1 or -1, result as a share of the account, opened, funding rate, part], newest first
+  const trades = () => data.trades.map((t) => [t[3] || null, t[0], t[1], t[4] / 100, t[2], null, STRATEGIES[t[5]]]).sort((a, b) => ((a[0] ?? "9") < (b[0] ?? "9") ? 1 : (a[0] ?? "9") > (b[0] ?? "9") ? -1 : 0));
+  // the whole account, day by day. fees: a share of the account; used, idle and funding: % of the account
+  const account = () => {
+    const both = (key) => data[key].trend.map((x, i) => x + data[key].flag[i]);
+    return { start: data.start, gains: data.days.total, fees: both("costs").map((x) => -x / 100), used: both("used"), funding: both("funding"), idle: data.idle.map((x) => 100 * x), trades: trades() };
+  };
+
+  async function load() {
+    quote = await fetchNow(FILES.prices).catch(() => null);
+    take(await fetchNow(FILES.live).catch(() => fetchNow(FILES.month)));
+    drawTab();
+    if (data.live) setTimeout(look, EVERY);
   }
 
-  async function startStrategy() {
-    try {
-      quote = await fetchNow(FILES.prices).catch(() => null);
-      take(await fetchNow(FILES.live).catch(() => fetchNow(FILES.month)));
-    } catch (err) {
-      console.warn("strategy tab left out:", err);
-      if (wantedMarket === STRATEGY) { wantedMarket = null; const first = Object.keys(panels)[0]; if (first) showMarket(first, false); }
-      return;
-    }
-    refs.tab = buildTab();
-    document.addEventListener("market", (e) => open(e.detail === STRATEGY));
-    if (wantedMarket === STRATEGY) showMarket(STRATEGY, false);
-    if (data.live) look();
-  }
-  startStrategy();
+  const api = { load, account, trades, statusLine, side, parts, expected: expectedCard, setPeriod, showTrades: () => {}, onChange: (f) => { changed = f; } };
+  return api;
 })();

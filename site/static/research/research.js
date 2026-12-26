@@ -1,120 +1,152 @@
-// The Research tab: one page with the money each strategy made and what being late takes from it. It draws
-// research/results.json, written by tools/research_page.py, and goes on with the live files of the server.
-// Helpers (el, $, fmt, tone, COLORS, showMarket) come from app.js.
+// The Strategies tab: the money that the slow and the fast strategy made, side by side, and what being late and having
+// rivals takes from it. The slow one comes from strategy.js (portfolio), always up to date. The fast one comes from
+// research/results.json, written by tools/research_page.py, and goes on with research/paper.json, written on the server.
+// Helpers (el, $, fmt, tone, buildSeg, COLORS, showPage) come from app.js.
 (() => {
   const FILE = "research/results.json";
-  const PAPER = { fast: "research/paper.json", slow: "strategy/live.json" }; // both written on the server, all the time
+  const PAPER = "research/paper.json";
   const LINES = { slow: "#5b8cff", real: "#ffa133", tokyo: "#ffa133" };
   const ANSWER = "With the slow strategy, yes: an hour late takes nothing that we can measure. With the fast one, not any more: 0.26 seconds late it earned in 2025 and almost nothing in 2026, and very little money ahead of us is enough to take the gain away.";
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   let studies = {}; // name -> study, as in the file
-  let money = null; // the study with the curves, with the last days added
-  let live = null; // the files of the paper trading
-  let tab = null;
+  let paper = null; // the paper trading of the fast one, or null where no program writes it
+  let money = null; // the study with the curves: every day since 2021, and the last days added
+  let page = null; // what follows the prices and the period on the page, from equity()
+  let chosen = "Since 2025"; // the name of the period
+  let numbersOpen = false; // "All the numbers" stays as the person left it when the page is drawn again
 
   const points = (x) => `${Math.abs(x) < 0.05 ? "" : x < 0 ? "−" : "+"}${fmt(Math.abs(x), 1)}`;
   const minus = (x) => `${x <= -0.05 ? "−" : ""}${fmt(Math.abs(x), 1)}`; // no "−0.0"
-  // ---------- the days after the study ----------
+  // ---------- the days of each curve ----------
   const nextDay = (day) => new Date(Date.parse(day) + 864e5).toISOString().slice(0, 10);
+  const between = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
-  // The study ends on a fixed day. From there on each curve goes on with what the server writes: the account of the
-  // Strategy tab and the paper trading. So the last month is always there, even before it is over
-  function upToDate(study, live) {
-    const dayAt = (i) => new Date(Date.parse(study.start) + i * 864e5).toISOString().slice(0, 10);
+  // The slow one has every day since 2021. The study of the fast one starts in 2025 and ends on a fixed day, and from
+  // there on it goes on with the paper trading, so the last month is always there. All curves count the days from the
+  // start of the slow one. first: the first day that a curve has; the days before it are zeros that nothing shows
+  function allDays() {
+    const study = studies.equity, slow = portfolio.account(), first = between(slow.start, study.start);
     const curves = study.curves.map((c) => {
-      const next = !live ? null : c.source === "slow" ? slowDays(live.slow) : c.source in live.fast.accounts ? paperDays(live.fast, c.source) : null;
-      const last = dayAt(c.gains.length - 1);
-      const from = next ? (Date.parse(last) - Date.parse(next.start)) / 864e5 + 1 : -1;
-      if (from < 0 || from >= next.gains.length) return c; // nothing new, or a gap in between
-      const gains = next.gains.slice(from), fees = next.fees.slice(from);
-      return { ...c, gains: [...c.gains, ...gains], before: [...c.before, ...gains.map((g, i) => g + fees[i])], trades: [...next.trades.filter((t) => t[0].slice(0, 10) > last), ...c.trades] };
+      if (c.source === "slow") return { ...c, ...slow, before: slow.gains.map((g, i) => g + slow.fees[i]), first: 0 };
+      const last = new Date(Date.parse(study.start) + (c.gains.length - 1) * 864e5).toISOString().slice(0, 10);
+      const next = paper && c.source in paper.accounts ? paperDays(c.source) : null;
+      const from = next ? between(next.start, last) + 1 : -1;
+      const add = from >= 0 && from < next.gains.length ? { gains: next.gains.slice(from), fees: next.fees.slice(from), trades: next.trades.filter((t) => t[0].slice(0, 10) > last) } : { gains: [], fees: [], trades: [] };
+      const zeros = Array(first).fill(0);
+      return { ...c, first, gains: [...zeros, ...c.gains, ...add.gains], before: [...zeros, ...c.before, ...add.gains.map((g, i) => g + add.fees[i])], trades: [...add.trades, ...c.trades] };
     });
-    const n = Math.min(...curves.map((c) => c.gains.length)), end = dayAt(n - 1); // the last day that all of them have
-    return { ...study, end, curves: curves.map((c) => ({ ...c, gains: c.gains.slice(0, n), before: c.before.slice(0, n), trades: c.trades.filter((t) => t[0].slice(0, 10) <= end) })) };
+    const n = Math.min(...curves.map((c) => c.gains.length)); // the last day that all of them have
+    const days = Array.from({ length: n }, (_, i) => new Date(Date.parse(slow.start) + i * 864e5).toISOString().slice(0, 10));
+    return { ...study, days, first, curves: curves.map((c) => ({ ...c, gains: c.gains.slice(0, n), before: c.before.slice(0, n) })) };
   }
 
-  const slowDays = (slow) => ({ start: slow.start, gains: slow.days.total, fees: slow.costs.trend.map((x, i) => -(x + slow.costs.flag[i]) / 100), trades: slowTrades(slow) });
-  const slowTrades = (slow) => slow.trades.filter((t) => t[3]).map((t) => [t[3], t[0], t[1], t[4] / 100, t[2]]).sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0));
-  const fastTrades = (fast, name) => fast.trades.filter((t) => t[name].result === "traded").map((t) => [new Date(t.time_ms).toISOString().slice(0, 16).replace("T", " "), t.symbol.replace(/USDT$/, ""), t.side === "buy" ? 1 : -1, 0.1 * t[name].gain, null, t.rate]).reverse();
-
   // one account of the paper trading, day by day until its last update
-  function paperDays(fast, name) {
-    const days = fast.accounts[name].days, gains = [], fees = [], trades = fastTrades(fast, name);
-    const last = fast.updated ? new Date(fast.updated).toISOString().slice(0, 10) : "";
-    let money = fast.capital;
-    for (let d = fast.start; d <= last; d = nextDay(d)) {
-      const now = d in days ? days[d][0] : money;
-      gains.push(now / money - 1);
+  function paperDays(name) {
+    const { days } = paper.accounts[name], gains = [], fees = [];
+    const trades = paper.trades.filter((t) => t[name].result === "traded").map((t) => [new Date(t.time_ms).toISOString().slice(0, 16).replace("T", " "), t.symbol.replace(/USDT$/, ""), t.side === "buy" ? 1 : -1, 0.1 * t[name].gain, null, t.rate]).reverse();
+    const last = paper.updated ? new Date(paper.updated).toISOString().slice(0, 10) : "";
+    let account = paper.capital;
+    for (let d = paper.start; d <= last; d = nextDay(d)) {
+      const now = d in days ? days[d][0] : account;
+      gains.push(now / account - 1);
       fees.push(0.0001 * trades.filter((t) => t[0].startsWith(d)).length); // two orders of 0.05%, on a tenth of the account
-      money = now;
+      account = now;
     }
-    return { start: fast.start, gains, fees, trades };
+    return { start: paper.start, gains, fees, trades };
   }
 
   // ---------- equity curves with their statistics ----------
   const dollars = (x) => `$${fmt(x, 0)}`;
 
   // curve: { gains: a share of the account by day, before: the same without fees, trades }
-  // trades: [closed (UTC), coin, 1 or -1, result as a share of the account, opened or null, funding rate], newest first
+  // trades: [closed (UTC) or null, coin, 1 or -1, result as a share of the account, opened or null, funding rate, part], newest first
   // from and to: positions of the first day and of the one after the last
   function statistics(curve, days, from, to) {
     const gains = curve.gains.slice(from, to), n = gains.length;
     const grow = (list) => list.reduce((v, g) => v * (1 + g), 1);
     const yearly = (list) => 100 * (grow(list) ** (365 / n) - 1);
-    let now = 1, top = 1, drop = 0;
-    const line = gains.map((g) => {
+    let now = 1, top = 1, below = 0, longest = 0;
+    const line = [], drops = [];
+    for (const g of gains) {
       now *= 1 + g;
       top = Math.max(top, now);
-      drop = Math.min(drop, now / top - 1);
-      return now;
-    });
+      below = now < top ? below + 1 : 0;
+      longest = Math.max(longest, below);
+      line.push(now);
+      drops.push(100 * (now / top - 1));
+    }
     const mean = gains.reduce((a, g) => a + g, 0) / n;
-    const deviation = Math.sqrt(gains.reduce((a, g) => a + (g - mean) ** 2, 0) / (n - 1));
+    const deviation = n > 1 ? Math.sqrt(gains.reduce((a, g) => a + (g - mean) ** 2, 0) / (n - 1)) : 0;
+    const fall = Math.sqrt(gains.reduce((a, g) => a + Math.min(g, 0) ** 2, 0) / n), year = Math.sqrt(365);
     const months = new Map();
     gains.forEach((g, i) => { const m = days[from + i].slice(0, 7); months.set(m, (months.get(m) ?? 1) * (1 + g)); });
     const trades = inside(curve.trades, days[from], days[to - 1]);
     const long = n > 366, gain = (list) => (long ? yearly(list) : 100 * (grow(list) - 1));
+    const byMonth = [...months].map(([name, v]) => [name, 100 * (v - 1)]).sort((a, b) => b[1] - a[1]); // best first
+    const average = (list) => (list.length ? list.reduce((a, x) => a + x, 0) / list.length : null);
+    const part = (list) => list && average(list.slice(from, to));
+    let worstYear = null; // the worst 365 days in a row
+    for (let i = 365; i <= n; i++) worstYear = Math.min(worstYear ?? Infinity, 100 * (line[i - 1] / (i > 365 ? line[i - 366] : 1) - 1));
     return {
-      line, money: now, drop: 100 * drop, long, gain: gain(gains), before: gain(curve.before.slice(from, to)),
-      sharpe: n >= 30 && deviation > 0 ? (mean / deviation) * Math.sqrt(365) : null,
+      line, drops, money: now, drop: Math.min(...drops), long, gain: gain(gains), before: gain(curve.before.slice(from, to)),
+      sharpe: n >= 30 && deviation > 0 ? (mean / deviation) * year : null,
+      sortino: n >= 30 && fall > 0 ? (mean / fall) * year : null, swing: n >= 30 ? 100 * deviation * year : null,
+      total: 100 * (now - 1), worstYear, longest, below: (100 * drops.filter((d) => d < 0).length) / n,
+      byMonth, good: average(byMonth.filter((m) => m[1] > 0).map((m) => m[1])), bad: average(byMonth.filter((m) => m[1] < 0).map((m) => m[1])),
+      bestDay: 100 * Math.max(...gains), worstDay: 100 * Math.min(...gains),
+      costs: 100 * (gains.reduce((a, g, i) => a + g - curve.before[from + i], 0) / n) * (long ? 365 : n),
+      used: part(curve.used), idle: part(curve.idle), funding: curve.funding ? part(curve.funding) * (long ? 365 : n) : null,
       trades: trades.length, won: trades.filter((t) => t[3] > 0).length,
       months: months.size, up: [...months.values()].filter((v) => v > 1).length,
     };
   }
 
-  // the chart, the table of its numbers and the months. Every period starts again with the same money
-  // liveFrom: the first day of the paper trading
-  function equity(curves, start, capital, liveFrom) {
-    const days = curves[0].gains.map((_, i) => new Date(Date.parse(start) + i * 864e5).toISOString().slice(0, 10));
-    const years = [...new Set(days.map((d) => d.slice(0, 4)))];
-    const periods = [["Since 2025", 0, days.length], ...years.map((y) => [y, days.findIndex((d) => d.startsWith(y)), days.findLastIndex((d) => d.startsWith(y)) + 1])];
-    if (days.includes(liveFrom)) periods.push(["Live, since 27 Dec", days.indexOf(liveFrom), days.length]);
-    const top = el("div"), months = monthTable(curves, days, (month) => {
-      show(month === shown ? wide : month); // the same month again goes back
+  // the chart, the table of its numbers, the months and the trades. Every period starts again with the same money.
+  // Returns the parts of the page and what moves them
+  function equity({ curves, days, first, capital }) {
+    const years = [...new Set(days.slice(first).map((d) => d.slice(0, 4)))], end = days.length;
+    const periods = [["Since 2021, slow only", 0, end], ["Since 2025", first, end], ...years.map((y) => [y, days.findIndex((d) => d.startsWith(y)), days.findLastIndex((d) => d.startsWith(y)) + 1])];
+    const start = paper ? days.indexOf(paper.start) : -1; // the first day of the paper trading
+    if (start >= 0) periods.push(["Live, since 27 Dec", start, end]);
+    const root = el("div", "rs-equity"), top = el("div"), body = el("div", "rs-account"), plots = el("div"), numbers = el("div"), rest = el("div");
+    const more = el("details", "rs-more"), months = monthTable(curves, days, (month) => {
+      show(month === period ? wide : month); // the same month again goes back
       if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: "start" }); // the chart is above the table
     });
     const trades = tradesBox(curves, capital);
-    const root = el("div", "rs-equity");
-    let shown = null, wide = periods[0]; // wide: the last period chosen that is not a month
+    body.append(plots, portfolio.side());
+    more.append(el("summary", "", "All the numbers"), rest);
+    more.open = numbersOpen;
+    more.addEventListener("toggle", () => { numbersOpen = more.open; });
+    root.append(top, body, numbers, more, el("h3", "", "Every month, gain in %"), months.box, el("p", "rs-note", `${months.partial ? "* So far. " : ""}Choose a month to see only that month in the chart and in the trades.`));
+    let period = null, wide = null; // wide: the last period chosen that is not a month
+    let shown = [], stats = [], chart = null, read = null, pointed = null;
 
-    // a period: [name, first day, the one after the last, the name again if it is a single month]
-    function show(chosen) {
-      shown = chosen;
-      if (!chosen[3]) wide = chosen;
-      months.mark(chosen);
-      const [, from, to] = chosen, stats = curves.map((c) => statistics(c, days, from, to));
+    const count = () => { stats = shown.map((c) => statistics(c, days, period[1], period[2])); };
+    const fill = () => {
+      numbers.replaceChildren(statTable(shown, stats, capital, period[3]));
+      rest.replaceChildren(moreTable(shown, stats));
+    };
+
+    // next: [name, first day, the one after the last, true if it is a single month]
+    function show(next) {
+      period = next;
+      if (!next[3]) wide = next;
+      chosen = next[0];
+      const [, from, to] = next;
+      shown = curves.filter((c) => (next === periods[0] ? !c.first : c.first <= from)); // only the curves that have the whole period
+      count();
+      months.mark(next, shown);
       const pick = el("div", "rs-periods");
-      const choices = chosen[3] ? [...periods, chosen] : periods; // a month chosen in the table is one more button
-      for (const p of choices) {
+      for (const p of next[3] ? [...periods, next] : periods) { // a month chosen in the table is one more button
         const button = el("button", "", p[0]);
         button.type = "button";
-        button.setAttribute("aria-pressed", String(p === chosen));
+        button.setAttribute("aria-pressed", String(p === next));
         button.addEventListener("click", () => { show(p); top.querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); });
         pick.append(button);
       }
-      const key = el("div", "rs-key"), box = el("div", "rs-lines");
-      const day = el("span", "rs-day");
-      const values = curves.map((c) => {
+      const key = el("div", "rs-key"), day = el("span", "rs-day");
+      const values = shown.map((c) => {
         const item = el("span", `rs-line${c.guess ? " guess" : ""}`, c.label), value = el("b");
         item.style.setProperty("--c", LINES[c.source]);
         item.append(value);
@@ -122,25 +154,41 @@
         return value;
       });
       key.append(day);
-      const read = (i) => { // the money at the end of day i, under the pointer or the last one
-        day.textContent = days[from + i];
-        values.forEach((v, k) => { v.textContent = dollars(capital * stats[k].line[i]); });
+      read = (i) => { // the money at the end of day i, under the pointer, or the last one
+        pointed = i;
+        const at = i ?? to - from - 1;
+        day.textContent = days[from + at];
+        values.forEach((v, k) => { v.textContent = dollars(capital * stats[k].line[at]); });
       };
-      read(to - from - 1);
-      top.replaceChildren(pick, key, box, statTable(curves, stats, capital, chosen[3]));
-      trades.show(days[from], days[to - 1]);
-      requestAnimationFrame(() => box.isConnected && equityChart(box, curves, stats, days, from, capital, read));
+      read(null);
+      top.replaceChildren(pick, key);
+      fill();
+      if (chart) chart.remove();
+      chart = equityChart(plots, shown, () => stats, days, from, capital, read);
+      trades.show(days[from], days[to - 1], shown);
+      portfolio.setPeriod({ from: days[from], to: days[to - 1] });
     }
-    show(periods[0]);
-    const more = el("details", "rs-more");
-    more.append(el("summary", "", "See the trades"), trades.box);
-    root.append(top, el("h3", "", "Every month, gain in %"), months.box, el("p", "rs-note", `${months.partial ? "* So far. " : ""}Choose a month to see only that month in the chart and in the trades.`), more);
-    return root;
+
+    // the prices moved: only the last day of the slow one changes
+    function live() {
+      const last = curves[0].gains.length - 1, now = portfolio.account();
+      if (now.gains.length - 1 !== last) return; // a new day, drawn with the next candle
+      curves[0].gains[last] = now.gains[last];
+      curves[0].before[last] = now.gains[last] + now.fees[last];
+      months.live();
+      if (period[2] - 1 !== last) return;
+      count();
+      fill();
+      chart.live();
+      read(pointed);
+    }
+    const all = [...periods, ...months.periods];
+    return { root, trades, live, start: () => show(all.find((p) => p[0] === chosen) ?? periods[1]), stop: () => chart && chart.remove() };
   }
 
   // one block for each year, with a row for each curve, so that a month is compared from top to bottom.
-  // Returns { box, partial, mark }. pick(period) is called with the month chosen, mark(period) shows which one it is
-  // and leaves only the years of that period
+  // Returns { box, partial, periods, mark, live }. pick(period) is called with the month chosen; mark(period, curves) shows
+  // which one it is and leaves only the years of that period and the rows of those curves; live() counts the last month again
   function monthTable(curves, days, pick) {
     const where = new Map(); // month -> its period
     days.forEach((d, i) => {
@@ -150,9 +198,9 @@
     });
     const last = days.at(-1).slice(0, 7), partial = nextDay(days.at(-1)).slice(0, 7) === last;
     const gain = (c, from, to) => 100 * (c.gains.slice(from, to).reduce((v, g) => v * (1 + g), 1) - 1);
-    const all = curves.flatMap((c) => [...where.values()].map(([, from, to]) => Math.abs(gain(c, from, to))));
-    const deepest = Math.max(4, Math.min(10, Math.max(...all))); // the strongest colour, as in the Strategy tab
-    const box = el("div", "scroll"), table = el("table", "st-months rs-months"), buttons = new Map(), blocks = new Map();
+    const all = curves.flatMap((c) => [...where.values()].filter(([, from]) => from >= c.first).map(([, from, to]) => Math.abs(gain(c, from, to))));
+    const deepest = Math.max(4, Math.min(10, Math.max(...all))); // the strongest colour
+    const box = el("div", "scroll"), table = el("table", "st-months rs-months"), buttons = new Map(), blocks = new Map(), rows = [], moving = [];
     for (const year of new Set(days.map((d) => d.slice(0, 4)))) {
       const body = el("tbody"), head = el("tr", "rs-year");
       const keys = MONTHS.map((_, m) => `${year}-${String(m + 1).padStart(2, "0")}`);
@@ -169,51 +217,90 @@
       }), el("th", "num", "Year"));
       body.append(head);
       for (const c of curves) {
+        if (days[c.first].slice(0, 4) > year) continue; // it starts later
         const row = el("tr");
+        rows.push([row, c]);
         row.append(el("th", "", c.label));
         for (const key of keys) {
           const cell = el("td", "num");
-          if (where.has(key)) {
+          const draw = () => {
             const v = gain(c, ...where.get(key).slice(1, 3));
             cell.textContent = points(v) + (partial && key === last ? "*" : "");
             cell.style.background = `rgba(${v > 0 ? "56, 214, 138" : "255, 92, 77"}, ${Math.abs(v) < 0.05 ? 0 : Math.min(0.55, 0.06 + (0.45 * Math.abs(v)) / deepest)})`;
-          }
+          };
+          if (where.has(key)) draw();
+          if (key === last) moving.push(draw);
           row.append(cell);
         }
         const inYear = [...where].filter(([key]) => key.startsWith(year)).map(([, p]) => p);
-        const total = gain(c, inYear[0][1], inYear.at(-1)[2]);
-        row.append(el("td", `num year ${Math.abs(total) < 0.05 ? "" : tone(total)}`, points(total)));
+        const sum = el("td");
+        const drawSum = () => {
+          const total = gain(c, inYear[0][1], inYear.at(-1)[2]);
+          sum.className = `num year ${Math.abs(total) < 0.05 ? "" : tone(total)}`;
+          sum.textContent = points(total);
+        };
+        drawSum();
+        if (last.startsWith(year)) moving.push(drawSum);
+        row.append(sum);
         body.append(row);
       }
       table.append(body);
       blocks.set(year, body);
     }
     box.append(table);
-    const mark = (period) => {
+    const mark = (period, shown) => {
       buttons.forEach((button, p) => button.setAttribute("aria-pressed", String(p === period)));
       const first = days[period[1]].slice(0, 4), end = days[period[2] - 1].slice(0, 4);
       blocks.forEach((body, year) => { body.hidden = year < first || year > end; });
+      rows.forEach(([row, c]) => { row.hidden = !shown.includes(c); });
     };
-    return { box, partial, mark };
+    return { box, partial, periods: [...where.values()], mark, live: () => moving.forEach((draw) => draw()) };
   }
 
+  // the money and, under it, the drop from the highest point. stats(): the numbers now, one for each curve
   function equityChart(box, curves, stats, days, from, capital, read) {
-    const last = stats[0].line.length - 1, before = new Date(Date.parse(days[from]) - 864e5).toISOString().slice(0, 10);
-    const plot = LightweightCharts.createChart(box, {
+    const last = () => stats()[0].line.length - 1, before = new Date(Date.parse(days[from]) - 864e5).toISOString().slice(0, 10);
+    const top = el("div", "rs-lines"), bottom = el("div", "rs-drops");
+    box.className = "rs-plots";
+    box.replaceChildren(top, el("div", "st-plot-title", "Drop from the highest point"), bottom);
+    const make = (node, time, format) => LightweightCharts.createChart(node, {
       autoSize: true, handleScroll: false, handleScale: false,
-      layout: { background: { type: "solid", color: "transparent" }, textColor: COLORS.text, fontSize: 11 },
+      layout: { background: { type: "solid", color: "transparent" }, textColor: COLORS.text, fontSize: 11, attributionLogo: !time },
       grid: { vertLines: { color: COLORS.grid }, horzLines: { color: COLORS.grid } },
-      rightPriceScale: { borderColor: COLORS.rule }, timeScale: { borderColor: COLORS.rule, fixLeftEdge: true, fixRightEdge: true, minBarSpacing: 0.1 },
-      localization: { priceFormatter: dollars },
+      rightPriceScale: { borderColor: COLORS.rule, minimumWidth: 76 }, timeScale: { borderColor: COLORS.rule, visible: time, fixLeftEdge: true, fixRightEdge: true, minBarSpacing: 0.05 },
+      localization: { priceFormatter: format },
     });
-    curves.forEach((c, k) => {
-      const series = plot.addLineSeries({ color: LINES[c.source], lineWidth: 2, lineStyle: c.guess ? LightweightCharts.LineStyle.Dashed : LightweightCharts.LineStyle.Solid, priceLineVisible: false });
-      series.setData([{ time: before, value: capital }, ...stats[k].line.map((v, i) => ({ time: days[from + i], value: capital * v }))]);
-      if (!k) series.createPriceLine({ price: capital, color: "rgba(241, 241, 238, 0.4)", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: false, title: "" });
+    const account = make(top, false, dollars), drop = make(bottom, true, (v) => `${minus(v)}%`);
+    const lines = (plot, start, value, label) => curves.map((c, k) => {
+      const series = plot.addLineSeries({ color: LINES[c.source], lineWidth: label ? 2 : 1, lineStyle: c.guess ? LightweightCharts.LineStyle.Dashed : LightweightCharts.LineStyle.Solid, priceLineVisible: false, lastValueVisible: label });
+      series.setData([{ time: before, value: start }, ...stats()[k].line.map((_, i) => ({ time: days[from + i], value: value(stats()[k], i) }))]);
+      return series;
     });
-    plot.subscribeCrosshairMove((e) => read(e.time && e.logical >= 1 ? Math.min(e.logical - 1, last) : last)); // 0 is the day before the start
-    plot.timeScale().fitContent();
-    plot.timeScale().subscribeSizeChange((width) => { if (width) plot.timeScale().fitContent(); }); // a new width shows the whole period again
+    const worth = (s, i) => capital * s.line[i], below = (s, i) => s.drops[i];
+    const up = lines(account, capital, worth, true), down = lines(drop, 0, below, false);
+    up[0].createPriceLine({ price: capital, color: "rgba(241, 241, 238, 0.4)", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: false, title: "" });
+    // one cursor for both charts
+    const link = (plot, other, series, value) => plot.subscribeCrosshairMove((e) => {
+      if (!e.sourceEvent) return; // moved by the other chart, or by new prices
+      const i = e.time && e.logical >= 1 ? Math.min(e.logical - 1, last()) : null; // 0 is the day before the start
+      read(i);
+      if (i === null) other.clearCrosshairPosition(); else other.setCrosshairPosition(value(stats()[0], i), days[from + i], series);
+    });
+    link(account, drop, down[0], below);
+    link(drop, account, up[0], worth);
+    box.onpointerleave = () => { read(null); account.clearCrosshairPosition(); drop.clearCrosshairPosition(); };
+    for (const plot of [account, drop]) {
+      plot.timeScale().fitContent();
+      plot.timeScale().subscribeSizeChange((width) => { if (width) plot.timeScale().fitContent(); }); // a new width shows the whole period again
+    }
+    return {
+      live: () => {
+        const i = last(), time = days[from + i];
+        up[0].update({ time, value: worth(stats()[0], i) });
+        down[0].update({ time, value: below(stats()[0], i) });
+      },
+      remove: () => { account.remove(); drop.remove(); },
+    };
   }
 
   // oneMonth: without the numbers that need more than a month
@@ -229,6 +316,43 @@
       ["Winners", (s) => (s.trades ? `${fmt((100 * s.won) / s.trades, 0)}%` : "none yet")],
       ["Months with a gain", (s) => `${s.up} of ${s.months}`],
     ].filter(([name]) => !oneMonth || !["Sharpe", "Months with a gain"].includes(name));
+    return compare(curves, stats, rows);
+  }
+
+  // the numbers that are not in the main table. "none" where there are too few days to count
+  function moreTable(curves, stats) {
+    const a = stats[0].long ? " a year" : "", none = "none";
+    const pc = (x, d = 1) => (x === null || x === undefined ? none : `${Math.abs(x) < 0.5 / 10 ** d ? "" : x < 0 ? "−" : "+"}${fmt(Math.abs(x), d)}%`);
+    const share = (x) => (x === null || x === undefined ? none : `${fmt(x, 0)}%`), ratio = (x) => (x === null ? none : `${x <= -0.005 ? "−" : ""}${fmt(Math.abs(x), 2)}`);
+    const month = (m) => `${pc(m[1])}, ${MONTHS[Number(m[0].slice(5)) - 1]} ${m[0].slice(0, 4)}`;
+    const several = stats[0].months > 1;
+    return compare(curves, stats, [
+      ["Gain"],
+      ["Whole period", (s) => pc(s.total)],
+      several && ["Average good month", (s) => pc(s.good)],
+      several && ["Average bad month", (s) => pc(s.bad)],
+      several && ["Best month", (s) => month(s.byMonth[0])],
+      several && ["Worst month", (s) => month(s.byMonth.at(-1))],
+      ["Best day", (s) => pc(s.bestDay)],
+      ["Worst day", (s) => pc(s.worstDay)],
+      ["Risk"],
+      ["Drop on the last day", (s) => pc(s.drops.at(-1))],
+      ["Sortino", (s) => ratio(s.sortino)],
+      stats[0].long && ["Gain a year / worst drop", (s) => ratio(s.drop < 0 ? s.gain / -s.drop : null)],
+      ["Swing in a year", (s) => (s.swing === null ? none : `${fmt(s.swing, 1)}%`)],
+      stats.some((s) => s.worstYear !== null) && ["Worst 12 months", (s) => pc(s.worstYear)],
+      ["Days below the high", (s) => share(s.below)],
+      ["Longest time below", (s) => `${s.longest} ${s.longest === 1 ? "day" : "days"}`],
+      ["Money and costs"],
+      ["Account in use, on average", (s, c) => (c.used ? share(s.used) : "10% a trade")],
+      ["In bills, on average", (s, c) => (c.idle ? share(s.idle) : "not counted")],
+      [`Trading costs${a}`, (s) => pc(s.costs)],
+      [`Funding${a}`, (s, c) => (c.funding ? pc(s.funding) : "not counted")],
+    ].filter(Boolean));
+  }
+
+  // one column for each curve. rows: [name, (statistics, curve) => text], or [name] alone for the title of a group
+  function compare(curves, stats, rows) {
     const box = el("div", "scroll"), table = el("table", "rs-stats"), top = el("thead"), head = el("tr"), body = el("tbody");
     head.append(el("th"));
     for (const c of curves) {
@@ -238,7 +362,8 @@
     }
     for (const [name, value] of rows) {
       const row = el("tr");
-      row.append(el("td", "", name), ...stats.map((s) => el("td", "num", value(s))));
+      if (value) row.append(el("td", "", name), ...stats.map((s, k) => el("td", "num", value(s, curves[k]))));
+      else { const group = el("th", "rs-group", name); group.colSpan = curves.length + 1; row.append(group); }
       body.append(row);
     }
     top.append(head);
@@ -250,35 +375,58 @@
   // ---------- the trades of one curve in the period chosen ----------
   const cash = (x, d = 0) => `${x > 0 ? "+" : x < 0 ? "−" : ""}$${fmt(Math.abs(x), d)}`;
   const EDGES = [-40, -20, -10, 0, 10, 20, 50, 100]; // dollars, on an account of $10,000
-  const ORDERS = { new: ["Newest", (a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0)], best: ["Best", (a, b) => b[3] - a[3]], worst: ["Worst", (a, b) => a[3] - b[3]] };
+  const ORDERS = { new: ["Newest", () => 0], best: ["Best", (a, b) => b[3] - a[3]], worst: ["Worst", (a, b) => a[3] - b[3]] };
   const ROWS = 15;
-  const inside = (trades, first, last) => trades.filter((t) => t[0].slice(0, 10) >= first && t[0].slice(0, 10) <= last);
+  const inside = (trades, first, last) => trades.filter((t) => t[0] && t[0].slice(0, 10) >= first && t[0].slice(0, 10) <= last);
 
-  // { box, show }. show(first day, last day) draws the trades that closed in between
+  // { box, show, part, live }. show(first day, last day, curves) draws the trades that closed in between, and the open ones
+  // if the period goes to the last day; part(name) leaves only one part of the slow one
   function tradesBox(curves, capital) {
-    const box = el("div"), body = el("div"), tools = el("div", "mk-tools"), who = el("div", "seg rs-who");
-    who.setAttribute("role", "group");
-    who.setAttribute("aria-label", "Strategy");
-    let curve = curves[0], order = "new", page = 0, days = ["", ""];
-    buildSeg(who, curves.map((c, k) => [String(k), c.label]), "0", (k) => { curve = curves[Number(k)]; page = 0; draw(); });
-    tools.append(who);
-    box.append(tools, body);
+    const box = el("section", "card st-card rs-trades"), title = el("h2", "", "Trades"), body = el("div"), tools = el("div", "mk-tools"), left = el("div", "tools-group");
+    title.append(el("span", "st-note", `result on an account of ${dollars(capital)}, in the period chosen above`));
+    const group = (label, items, current, pick) => {
+      const seg = el("div", "seg");
+      seg.setAttribute("role", "group");
+      seg.setAttribute("aria-label", label);
+      buildSeg(seg, items, current, pick);
+      return seg;
+    };
+    const end = money.days.at(-1);
+    let curve = curves[0], state = "all", part = "all", order = "new", page = 0, days = ["", ""], shown = curves;
+    tools.append(left);
+    box.append(title, tools, body);
+
+    function choices() {
+      const again = (change) => (k) => { change(k); page = 0; choices(); draw(); };
+      left.replaceChildren(group("Strategy", shown.map((c) => [c.source, c.label]), curve.source, again((k) => { curve = curves.find((c) => c.source === k); })));
+      if (curve.source !== "slow") return; // the fast one leaves after a minute and has one part
+      left.append(
+        group("Open or closed", [["all", "All"], ["open", "Open"], ["closed", "Closed"]], state, again((k) => { state = k; })),
+        group("Part", [["all", "Both"], ["Trend", "Trend"], ["Flag", "Flag"]], part, again((k) => { part = k; })),
+      );
+    }
 
     function draw() {
-      const list = inside(curve.trades, ...days);
-      if (!list.length) { body.replaceChildren(el("p", "rs-note", "No trades closed in this period.")); return; }
+      const slow = curve.source === "slow", mine = curve.trades.filter((t) => !slow || part === "all" || t[6] === part);
+      const closed = slow && state === "open" ? [] : inside(mine, ...days);
+      const open = !slow || state === "closed" || days[1] !== end ? [] : mine.filter((t) => !t[0]);
+      const list = [...open, ...closed];
+      if (!list.length) { body.replaceChildren(el("p", "rs-note", "No trades here in this period.")); return; }
       const two = el("div", "rs-two");
-      two.append(endings(list, capital), summary(list, capital));
-      const sort = el("div", "seg"), bar = el("div", "mk-tools rs-sort"), table = el("div");
-      sort.setAttribute("role", "group");
-      sort.setAttribute("aria-label", "Order");
-      const rows = () => table.replaceChildren(...tradeList([...list].sort(ORDERS[order][1]), capital, page, (p) => { page = p; rows(); }));
-      buildSeg(sort, Object.entries(ORDERS).map(([k, [label]]) => [k, label]), order, (k) => { order = k; page = 0; rows(); });
-      bar.append(sort, el("span", "rs-day", `${fmt(list.length, 0)} ${list.length === 1 ? "trade" : "trades"}, result on an account of ${dollars(capital)}`));
+      if (closed.length) two.append(endings(closed, capital), summary(closed, capital));
+      const bar = el("div", "mk-tools rs-sort"), table = el("div");
+      const rows = () => table.replaceChildren(...tradeList([...list].sort(ORDERS[order][1]), capital, page, slow, (p) => { page = p; rows(); }));
+      const sort = group("Order", Object.entries(ORDERS).map(([k, [label]]) => [k, label]), order, (k) => { order = k; page = 0; rows(); });
+      bar.append(sort, el("span", "rs-day", [closed.length && `${fmt(closed.length, 0)} closed`, open.length && `${open.length} open`].filter(Boolean).join(", ")));
       rows();
       body.replaceChildren(two, bar, table);
     }
-    return { box, show: (first, last) => { days = [first, last]; page = 0; draw(); } };
+    return {
+      box,
+      show: (first, last, visible) => { days = [first, last]; shown = visible; if (!shown.includes(curve)) curve = shown[0]; page = 0; choices(); draw(); },
+      part: (name) => { curve = curves[0]; part = name; state = "all"; page = 0; choices(); draw(); },
+      live: () => { if (curve.source !== "slow" || box.matches(":hover, :focus-within")) return; curve.trades = portfolio.trades(); draw(); },
+    };
   }
 
   // how many trades ended with each result
@@ -307,8 +455,13 @@
     const names = (part) => part.map(([coin, x]) => `${coin} ${cash(x)}`).join(", ");
     const top = [...money].sort((a, b) => b - a), sold = list.filter((t) => t[2] < 0).length;
     const held = list.filter((t) => t[4]).map((t) => (utc(t[0]) - utc(t[4])) / 864e5);
+    let run = 0, streak = 0;
+    for (const x of money) { run = x <= 0 ? run + 1 : 0; streak = Math.max(streak, run); }
     const rows = [
       ["Average trade", mean(money)], ["Average winner", mean(won)], ["Average loser", mean(lost)],
+      won.length && lost.length && ["Average winner / average loser", fmt((sum(won) / won.length) / -(sum(lost) / lost.length), 1)],
+      won.length && lost.length && ["Won / lost in total", fmt(sum(won) / -sum(lost), 2)],
+      ["Losses in a row", String(streak)],
       ["Best and worst", `${cash(top[0])} and ${cash(top.at(-1))}`],
       list.length > 10 && ["All without the best 5", `${cash(sum(top.slice(5)))} of ${cash(sum(money))}`],
       ["Bought and sold short", `${fmt(list.length - sold, 0)} and ${fmt(sold, 0)}`],
@@ -329,17 +482,18 @@
   const utc = (text) => Date.parse(`${text.replace(" ", "T")}Z`);
 
   // one page of the list and the buttons to move
-  function tradeList(list, capital, page, go) {
-    const pages = Math.ceil(list.length / ROWS), slow = list.some((t) => t[4]);
+  function tradeList(list, capital, page, slow, go) {
+    const pages = Math.ceil(list.length / ROWS), now = Math.min(Date.now(), Date.parse(money.days.at(-1)) + 864e5);
     const box = el("div", "scroll"), table = el("table"), top = el("thead"), head = el("tr"), body = el("tbody");
-    const heads = [["Coin", ""], ["Side", ""], ["Result", "num"], ...(slow ? [["In, UTC", "rs-when"], ["Out, UTC", "rs-when"], ["Days", "num"]] : [["Payment, UTC", "rs-when"], ["Funding", "num"], ["On the order", "num"]])];
+    const heads = [["Coin", ""], ["Side", ""], ["Result", "num"], ...(slow ? [["Part", "rs-when"], ["In, UTC", "rs-when"], ["Out, UTC", "rs-when"], ["Days", "num"]] : [["Payment, UTC", "rs-when"], ["Funding", "num"], ["On the order", "num"]])];
     head.append(...heads.map(([text, cls]) => el("th", cls, text)));
-    for (const [closed, coin, side, share, opened, rate] of list.slice(page * ROWS, (page + 1) * ROWS)) {
-      const row = el("tr"), pill = el("td");
+    for (const [closed, coin, side, share, opened, rate, part] of list.slice(page * ROWS, (page + 1) * ROWS)) {
+      const row = el("tr"), pill = el("td"), out = el("td", "rs-time", closed ?? "");
+      if (!closed) out.append(el("span", "tr-status open", "OPEN"));
       pill.append(el("span", `pill ${side > 0 ? "long" : "short"}`, side > 0 ? "LONG" : "SHORT"));
       row.append(el("td", "", coin), pill, el("td", `num ${tone(share)}`, cash(capital * share, 2)), ...(slow
-        ? [el("td", "rs-time", opened), el("td", "rs-time", closed), el("td", "num", fmt((utc(closed) - utc(opened)) / 864e5, 1))]
-        : [el("td", "rs-time", closed), el("td", "num", `${points2(100 * rate)}%`), el("td", "num", `${points2(1000 * share)}%`)])); // each order is a tenth of the account
+        ? [el("td", "rs-when", part), el("td", "rs-time", opened), out, el("td", "num", fmt(((closed ? utc(closed) : now) - utc(opened)) / 864e5, 1))]
+        : [out, el("td", "num", `${points2(100 * rate)}%`), el("td", "num", `${points2(1000 * share)}%`)])); // each order is a tenth of the account
       body.append(row);
     }
     top.append(head);
@@ -377,7 +531,7 @@
 
   // the gain of a curve in one year, coloured only if the 95% interval of its mean day leaves out zero
   function yearCell(curve, days, year) {
-    const gains = curve.gains.filter((_, i) => days[i].startsWith(year)), n = gains.length;
+    const gains = curve.gains.filter((_, i) => i >= curve.first && days[i].startsWith(year)), n = gains.length;
     const mean = gains.reduce((a, g) => a + g, 0) / n;
     const error = (1.96 * Math.sqrt(gains.reduce((a, g) => a + (g - mean) ** 2, 0) / (n - 1))) / Math.sqrt(n);
     const total = 100 * (gains.reduce((v, g) => v * (1 + g), 1) - 1);
@@ -385,8 +539,7 @@
   }
 
   function late() {
-    const days = money.curves[0].gains.map((_, i) => new Date(Date.parse(money.start) + i * 864e5).toISOString().slice(0, 10));
-    const years = [...new Set(days.map((d) => d.slice(0, 4)))];
+    const { days } = money, years = [...new Set(days.slice(money.first).map((d) => d.slice(0, 4)))];
     const fast = money.curves.filter((c) => c.late).sort((a, b) => a.late - b.late);
     const change = (p) => [`${points(p.change.mean)} points`, p.change.low === null ? "" : p.change.high < 0 ? "down" : p.change.low > 0 ? "up" : "rs-luck"];
     const changes = (r) => r.points.filter((p) => p.change).map((p) => [p.label, "", change(p)]);
@@ -401,80 +554,70 @@
   }
 
   // ---------- the page ----------
-  // both live files, or null where there is no program writing them
-  async function loadPaper() {
+  async function readPaper() {
     try {
-      const [fast, slow] = await Promise.all(Object.values(PAPER).map(async (file) => {
-        const res = await fetch(file, { cache: "no-store" });
-        if (!res.ok) throw new Error(`${file}: ${res.status}`);
-        return res.json();
-      }));
-      return { fast, slow };
+      const res = await fetch(PAPER, { cache: "no-store" });
+      if (!res.ok) throw new Error(`${PAPER}: ${res.status}`);
+      return await res.json();
     } catch (err) {
       console.info("no paper trading here:", err.message);
       return null;
     }
   }
 
+  // builds the whole page, with the period chosen before
   function draw() {
+    money = allDays();
+    const place = scrollY, account = equity({ ...money, curves: money.curves.filter((c) => c.chart) });
     const head = el("header"), first = el("section", "card rs-card"), second = el("section", "card rs-card");
-    head.append(el("h2", "", "Can a slower trader keep an edge against faster ones?"), el("p", "rs-intro", ANSWER));
-    first.append(el("p", "rs-question", money.question), el("p", "rs-note", money.answer),
-      equity(money.curves.filter((c) => c.chart), money.start, money.capital, live?.fast.start));
+    head.append(el("h2", "", "Can a slower trader keep an edge against faster ones?"), el("p", "rs-intro", ANSWER), portfolio.statusLine());
+    first.append(el("p", "rs-question", money.question), el("p", "rs-note", money.answer), account.root);
     second.append(el("p", "rs-question", "What do being late and having rivals cost?"), el("p", "rs-note", "Grey numbers may be only luck: zero is inside their 95% interval. The rivals are an estimate: others with the same signals who always buy and sell just before us."), late());
-    const notes = el("ul", "rs-notes"), how = el("details", "rs-more");
+    const notes = el("ul", "rs-notes"), how = el("details", "rs-more rs-how");
     notes.append(...money.notes.map((n) => el("li", "", n)));
     how.append(el("summary", "", "How this was calculated"), notes);
-    second.append(how);
-    $("research").replaceChildren(head, first, second);
+    if (page) page.stop();
+    page = account;
+    $("strategies").replaceChildren(head, first, second, portfolio.parts(), portfolio.expected(), account.trades.box, how);
+    account.start();
+    portfolio.showTrades = (part) => { account.trades.part(part); account.trades.box.scrollIntoView({ block: "start" }); };
+    scrollTo({ top: place, behavior: "instant" });
   }
 
-  function buildTab() {
-    const t = el("button", "tab rs-tab");
-    t.type = "button";
-    t.setAttribute("role", "tab");
-    t.setAttribute("aria-selected", "false");
-    const top = el("span", "tab-top"), bottom = el("span", "tab-bottom");
-    top.append(el("span", "tab-name", "RESEARCH"), el("span", "tab-kind", "SPEED"));
-    bottom.append(el("span", "tab-price", "fast and slow"));
-    t.append(top, bottom);
-    t.addEventListener("click", () => showMarket(RESEARCH, true));
-    $("market-tabs").append(t);
-    return t;
-  }
-
-  function open(on) {
-    $("research").hidden = !on;
-    tab.setAttribute("aria-selected", String(on));
-    if (!on) return;
-    draw();
-    if (live) refresh();
+  let drawnAt = 0; // the trades have buttons, so they follow the prices once a minute
+  async function follow(what) {
+    if (!page || $("strategies").hidden) return;
+    if (what === "candle") { // every 4 hours: a page left open gets the new days of the fast one too
+      paper = (await readPaper()) ?? paper;
+      if (!$("strategies").hidden) draw();
+      return;
+    }
+    page.live();
+    if (Date.now() - drawnAt < 60000) return;
+    drawnAt = Date.now();
+    page.trades.live();
   }
 
   // the paper trading moves on: read it again when the tab opens
-  async function refresh() {
-    const next = await loadPaper();
-    if (!next) return;
-    live = next;
-    money = upToDate(studies.equity, live);
-    if (!$("research").hidden) draw();
+  async function open(on) {
+    $("strategies").hidden = !on;
+    if (!on) return;
+    draw();
+    const next = await readPaper();
+    if (!next || next.updated === paper?.updated) return;
+    paper = next;
+    if (!$("strategies").hidden) draw();
   }
 
   async function start() {
-    try {
-      const res = await fetch(FILE, { cache: "no-store" });
-      if (!res.ok) throw new Error(`${FILE}: ${res.status}`);
-      studies = Object.fromEntries((await res.json()).map((s) => [s.name, s]));
-      live = await loadPaper();
-      money = upToDate(studies.equity, live);
-    } catch (err) {
-      console.warn("research tab left out:", err);
-      if (wantedMarket === RESEARCH) { wantedMarket = null; const first = Object.keys(panels)[0]; if (first) showMarket(first, false); }
-      return;
-    }
-    tab = buildTab();
-    document.addEventListener("market", (e) => open(e.detail === RESEARCH));
-    if (wantedMarket === RESEARCH) showMarket(RESEARCH, false);
+    const res = await fetch(FILE, { cache: "no-store" });
+    if (!res.ok) throw new Error(`${FILE}: ${res.status}`);
+    studies = Object.fromEntries((await res.json()).map((s) => [s.name, s]));
+    [paper] = await Promise.all([readPaper(), portfolio.load()]);
+    portfolio.onChange(follow);
+    $("tab-strategies").hidden = false;
+    document.addEventListener("page", (e) => open(e.detail === STRATEGIES));
+    if (saved("page") === STRATEGIES) showPage(STRATEGIES, false);
   }
-  start();
+  start().catch((err) => console.warn("strategies tab left out:", err));
 })();

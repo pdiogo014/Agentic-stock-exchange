@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Hanken+Grotesk:wght@400;500;600;700&family=Sometype+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="style.css?v=8">
-  <link rel="stylesheet" href="strategy/strategy.css?v=4">
-  <link rel="stylesheet" href="research/research.css?v=5">
+  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="strategy/strategy.css?v=5">
+  <link rel="stylesheet" href="research/research.css?v=6">
 </head>
 <body>
   <div class="app">
@@ -35,10 +35,20 @@
 
     <main>
       <section class="layout">
-        <nav class="market-tabs" id="market-tabs" role="tablist" aria-label="Markets"></nav>
-        <section class="markets" id="markets" aria-label="Market"></section>
-        <section class="strategy-view" id="strategy" aria-label="Strategy" hidden></section>
-        <section class="research-view" id="research" aria-label="Research" hidden></section>
+        <nav class="market-tabs" role="tablist" aria-label="Pages">
+          <button class="tab" id="tab-markets" type="button" role="tab" aria-selected="true">
+            <span class="tab-top"><span class="tab-name">MARKETS</span><span class="tab-kind">REAL AND SIMULATED</span></span>
+            <span class="tab-bottom"><span class="tab-price">BTCUSDT, SIM</span></span>
+          </button>
+          <button class="tab" id="tab-strategies" type="button" role="tab" aria-selected="false" hidden>
+            <span class="tab-top"><span class="tab-name">STRATEGIES</span><span class="tab-kind">SLOW AND FAST</span></span>
+            <span class="tab-bottom" id="tab-strategies-now"></span>
+          </button>
+        </nav>
+        <section class="markets" id="markets" aria-label="Market">
+          <div class="market-pick" id="market-pick" role="group" aria-label="Market"></div>
+        </section>
+        <section class="research-view" id="strategies" aria-label="Strategies" hidden></section>
 
         <h2 class="section-title">Agents and results</h2>
         <aside class="side" aria-label="Agents">
@@ -71,8 +81,8 @@
 
 
   <script src="vendor/lightweight-charts.js"></script>
-  <script src="app.js?v=12"></script>
-  <script src="strategy/strategy.js?v=3"></script>
-  <script src="research/research.js?v=7"></script>
+  <script src="app.js?v=13"></script>
+  <script src="strategy/strategy.js?v=4"></script>
+  <script src="research/research.js?v=8"></script>
 </body>
 </html>
