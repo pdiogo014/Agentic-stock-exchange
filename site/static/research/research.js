@@ -1,8 +1,10 @@
 // The Research tab: what the studies say about the question of the project. It draws research/results.json, written by
 // tools/research_page.py. Every number and verdict comes from that file; only ANSWER is written here.
-// Helpers (el, $, fmt, showMarket) come from app.js.
+// Helpers (el, $, fmt, tone, COLORS, showMarket) come from app.js.
 (() => {
   const FILE = "research/results.json";
+  const PAPER = { fast: "research/paper.json", slow: "strategy/live.json" }; // both written on the server, all the time
+  const LINES = { slow: "#5b8cff", fast: "#ffa133" };
   const SIGNS = { "edge survives": ["up", "+"], "edge does not survive": ["down", "−"], "edge not shown": ["", "?"] };
   const ANSWER = "Not in seconds, yes in days. The fast strategy we tested stopped paying for whoever arrives late. The slow one keeps almost all of its gain with an hour of delay.";
   let results = [];
@@ -12,7 +14,7 @@
   const points = (x) => `${x < 0 ? "−" : "+"}${fmt(Math.abs(x), 1)}`;
   const minus = (x) => `${x <= -0.05 ? "−" : ""}${fmt(Math.abs(x), 1)}`; // no "−0.0"
   const capital = (text) => text[0].toUpperCase() + text.slice(1);
-  const kindOf = (r) => (r.estimate ? "Estimate on real prices" : "Real prices");
+  const kindOf = (r) => (r.live ? "Paper trading, live" : r.estimate ? "Estimate on real prices" : "Real prices");
 
   // ---------- charts ----------
   // round steps that cover from low to high, about five of them
@@ -102,9 +104,123 @@
     return out;
   }
 
+  // ---------- paper trading: both strategies live, from the same day and with the same money ----------
+  const nextDay = (day) => new Date(Date.parse(day) + 864e5).toISOString().slice(0, 10);
+
+  // { days, slow, fast: { name: { gain, charged, drop, trades } }, line } or null before the first day is on record.
+  // slow: gains of the trend by day. fast: the money at the end of each day, which stays the same on days without trades
+  function sideBySide(fast, slow) {
+    const start = fast.start, last = slow.end;
+    if (last < start) return null;
+    const days = [];
+    for (let d = start; d <= last; d = nextDay(d)) days.push(d);
+    const from = slow.days.trend.length - days.length;
+    let money = 1;
+    const slowLine = days.map((_, i) => (money *= 1 + slow.days.trend[from + i]));
+    const lineOf = (account, which) => {
+      let now = 1;
+      return days.map((d) => (now = d in account.days ? account.days[d][which] / fast.capital : now));
+    };
+    const drop = (line) => {
+      let top = 1, worst = 0;
+      for (const v of line) { top = Math.max(top, v); worst = Math.min(worst, v / top - 1); }
+      return 100 * worst;
+    };
+    const gain = (line) => 100 * (line.at(-1) - 1);
+    const rows = Object.entries(fast.accounts).map(([name, account]) => {
+      const line = lineOf(account, 0), done = fast.trades.filter((t) => t[name].result === "traded");
+      return { name, line, gain: gain(line), drop: drop(line), charged: gain(lineOf(account, 1)), trades: done.length, late: done.length ? done.reduce((a, t) => a + t[name].late_ms, 0) / done.length : null };
+    });
+    return { days, slow: { line: slowLine, gain: gain(slowLine), drop: drop(slowLine) }, fast: rows };
+  }
+
+  function paper(r) {
+    const s = sideBySide(r.fast, r.slow);
+    if (!s) return [el("p", "rs-note", `The record starts on ${r.fast.start}, at 00:00 UTC. Nothing has counted yet.`)];
+    const names = { real: ["Fast, from our server", (x) => (x.late === null ? "no trades yet" : `${fmt(x.late / 1000, 2)} s late on average`)], tokyo: ["Fast, as if from Tokyo", () => "0.02 s late, a guess"], "0.1 s": ["Fast, if 0.1 s late", () => "to compare"], "0.5 s": ["Fast, if 0.5 s late", () => "to compare"] };
+    const rows = [{ label: "Slow, the trend", small: `${r.slow.holding.filter((h) => h[4] === 0).length} positions open`, mean: s.slow.gain, value: `${points(s.slow.gain)}%`, range: `worst drop ${minus(s.slow.drop)}%`, verdict: ["", "", "", ""] },
+      ...s.fast.map((x) => ({
+        label: names[x.name][0], small: names[x.name][1](x), mean: x.gain, faint: x.name !== "real", value: `${points(x.gain)}%`, range: `worst drop ${minus(x.drop)}%`,
+        verdict: ["", "", `${x.trades} ${x.trades === 1 ? "trade" : "trades"}`, x.trades ? `${points(x.charged)}% if charged` : ""],
+      }))];
+    const all = rows.map((x) => x.mean);
+    const box = el("div", "rs-lines"), key = el("div", "rs-key");
+    for (const [name, text] of [["slow", "Slow, the trend"], ["fast", "Fast, from our server"]]) {
+      const item = el("span", "", text);
+      item.style.setProperty("--c", LINES[name]);
+      key.append(item);
+    }
+    const out = [el("h3", "", `Gain since ${r.fast.start}`), chart(["Strategy", "Gain", "Gain, worst drop", "Trades"], rows, ticks(Math.min(0, ...all), Math.max(0.5, ...all)))];
+    if (s.days.length > 1) {
+      out.push(el("h3", "", "Day by day"), key, box);
+      requestAnimationFrame(() => lines(box, s));
+    }
+    const recent = r.fast.trades.slice(-10).reverse();
+    if (recent.length) out.push(el("h3", "", "Last trades of the fast strategy"), tradeTable(recent));
+    return out;
+  }
+
+  function lines(box, s) {
+    const plot = LightweightCharts.createChart(box, {
+      autoSize: true, handleScroll: false, handleScale: false,
+      layout: { background: { type: "solid", color: "transparent" }, textColor: COLORS.text, fontSize: 11 },
+      grid: { vertLines: { color: COLORS.grid }, horzLines: { color: COLORS.grid } },
+      rightPriceScale: { borderColor: COLORS.rule }, timeScale: { borderColor: COLORS.rule, fixLeftEdge: true, fixRightEdge: true },
+      localization: { priceFormatter: (v) => `${points(v)}%` },
+    });
+    for (const [name, line] of [["slow", s.slow.line], ["fast", s.fast.find((x) => x.name === "real").line]]) {
+      plot.addLineSeries({ color: LINES[name], lineWidth: 2, priceLineVisible: false }).setData(s.days.map((time, i) => ({ time, value: 100 * (line[i] - 1) })));
+    }
+    plot.timeScale().fitContent();
+  }
+
+  function tradeTable(trades) {
+    const box = el("div", "scroll"), table = el("table"), head = el("tr"), body = el("tbody");
+    for (const [text, cls] of [["Payment, UTC", ""], ["Contract", ""], ["Result", "num"], ["Funding", "num"], ["Side", ""], ["Late", "num"]]) head.append(el("th", cls, text));
+    for (const t of trades) {
+      const row = el("tr"), done = t.real.result === "traded";
+      row.append(el("td", "", new Date(t.time_ms).toISOString().slice(0, 16).replace("T", " ")), el("td", "", t.symbol),
+        el("td", `num ${done ? tone(t.real.gain) : "muted"}`, done ? `${points2(100 * t.real.gain)}%` : t.real.result), el("td", "num", `${points2(100 * t.rate)}%`), el("td", "", t.side),
+        el("td", "num", done ? `${fmt(t.real.late_ms / 1000, 2)} s` : ""));
+      body.append(row);
+    }
+    const top = el("thead");
+    top.append(head);
+    table.append(top, body);
+    box.append(table);
+    return box;
+  }
+  const points2 = (x) => `${x < 0 ? "−" : "+"}${fmt(Math.abs(x), 2)}`;
+
+  // both files, or null where there is no program writing them
+  async function loadPaper() {
+    try {
+      const [fast, slow] = await Promise.all(Object.values(PAPER).map(async (file) => {
+        const res = await fetch(file, { cache: "no-store" });
+        if (!res.ok) throw new Error(`${file}: ${res.status}`);
+        return res.json();
+      }));
+      return {
+        name: "paper", live: true, strategy: "Fast and slow", question: "How do the two strategies do from now on, side by side?",
+        answer: "Paper trading on live prices, with no real orders. Both start on the same day with $10,000. It will take months to say anything.",
+        fast, slow, market: "Binance USDT perpetuals", start: fast.start, end: "now",
+        notes: [
+          "The fast one waits for a funding payment of 1% or more, goes with the jump, and leaves one minute after the payment. Each trade uses 10% of the account and pays a fee of 0.05% on each order.",
+          "Its delay is measured on our server: the time a price takes to arrive plus the time an order would take to go back.",
+          "The exchange receives its orders in Tokyo. The other rows use the same prices but pretend that the order arrived sooner or later, to see what a server there would change.",
+          "Binance may still charge the funding to whoever enters this soon. The gain \"if charged\" is the same account if it always did. Paper trading cannot tell which one is true.",
+          "The slow one is the trend part of the Strategy tab, with its own fees and funding. It is counted every 4 hours and its delay is not included.",
+        ],
+      };
+    } catch (err) {
+      console.info("no paper trading here:", err.message);
+      return null;
+    }
+  }
+
   // ---------- the page ----------
   function facts(r) {
-    const list = [["Market", r.market], ["Period", `${r.start} to ${r.end}`], ["Orders", fmt(r.orders, 0)]];
+    const list = [["Market", r.market], ["Period", `${r.start} to ${r.end}`], r.live ? ["Payments followed", fmt(r.fast.payments, 0)] : ["Orders", fmt(r.orders, 0)]];
     const dl = el("dl", "rs-facts");
     for (const [k, v] of list) {
       const box = el("div");
@@ -135,7 +251,7 @@
     card.setAttribute("aria-live", "polite");
     const notes = el("ul", "rs-notes");
     notes.append(...picked.notes.map((n) => el("li", "", n)));
-    card.append(el("span", "rs-kind", `${picked.strategy} · ${kindOf(picked)}`), el("p", "rs-question", picked.question), el("p", "rs-answer", picked.answer), ...study(picked), notes, facts(picked));
+    card.append(el("span", "rs-kind", `${picked.strategy} · ${kindOf(picked)}`), el("p", "rs-question", picked.question), el("p", "rs-answer", picked.answer), ...(picked.live ? paper(picked) : study(picked)), notes, facts(picked));
     $("research").replaceChildren(head, list, card);
   }
 
@@ -156,7 +272,18 @@
   function open(on) {
     $("research").hidden = !on;
     tab.setAttribute("aria-selected", String(on));
-    if (on) draw();
+    if (!on) return;
+    draw();
+    if (results[0].live) refresh();
+  }
+
+  // the paper trading moves on: read it again when the tab opens
+  async function refresh() {
+    const live = await loadPaper();
+    if (!live) return;
+    if (picked === results[0]) picked = live;
+    results[0] = live;
+    if (!$("research").hidden) draw();
   }
 
   async function start() {
@@ -164,6 +291,8 @@
       const res = await fetch(FILE, { cache: "no-store" });
       if (!res.ok) throw new Error(`${FILE}: ${res.status}`);
       results = await res.json();
+      const live = await loadPaper();
+      if (live) results.unshift(live);
       picked = results[0];
       if (!picked) throw new Error("no results yet");
     } catch (err) {

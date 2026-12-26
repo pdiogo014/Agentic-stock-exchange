@@ -16,3 +16,5 @@ site/static/strategy/live.*
 site/static/strategy/prices.*
 # the finished runs of an experiment while it goes on; result.json has them all
 results/*/runs.jsonl
+# written on the server by the paper trading of the fast strategy
+site/static/research/paper.json
