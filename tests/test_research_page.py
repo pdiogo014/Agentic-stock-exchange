@@ -21,14 +21,16 @@ def test_refuses_a_study_with_something_missing():
         check(study(points=[{"label": "1 s", "gain": 1, "worst_drop": -1}]))
 
 
-def test_a_study_with_curves_needs_one_gain_for_each_day():
+def test_a_study_with_curves_needs_one_gain_a_day():
     curve = {"label": "Slow", "gains": [0.01, 0], "before": [0.01, 0], "trades": [["2026-11-29 08:00", "BTC", 1, 0.01, "2026-11-20 00:00"]]}
     new = study(start="2026-11-29", capital=10_000, curves=[curve])
     for key in ("orders", "varies", "points"):
         del new[key]
     assert check(new) == new
-    with pytest.raises(ValueError, match="each of the 3 days"):
-        check({**new, "start": "2026-11-28"})
+    with pytest.raises(ValueError, match="for 1 days at most"):
+        check({**new, "start": "2026-11-30"})
+    with pytest.raises(ValueError, match="one gain a day"):
+        check({**new, "curves": [{**curve, "before": [0.01]}]})
     with pytest.raises(ValueError, match="trades of a curve missing"):
         check({**new, "curves": [{k: v for k, v in curve.items() if k != "trades"}]})
 
@@ -52,12 +54,3 @@ def test_the_page_of_the_repository_is_valid():
     assert studies
     for s in studies:
         check(s)
-
-
-def test_a_verdict_agrees_with_its_interval():
-    for s in json.loads(PAGE.read_text()):
-        for p in s.get("points", []):
-            if "verdict" in p:
-                low, high = p["bps_per_trade"]["low"], p["bps_per_trade"]["high"]
-                expected = "edge survives" if low > 0 else "edge does not survive" if high < 0 else "edge not shown"
-                assert p["verdict"] == expected

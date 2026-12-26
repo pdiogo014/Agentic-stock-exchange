@@ -5,6 +5,7 @@ import json
 import pytest
 
 from src.paper.funding import FEE, Quote, add_payment, fill, find_signal, new_account, trade
+from tools import paper_funding
 from tools.paper_funding import large, parse_quote, record
 
 T = 1_000_000
@@ -150,3 +151,44 @@ def test_every_account_trades_the_same_payment_with_its_own_delay():
     row = account["trades"][0]
     assert [row[name]["late_ms"] for name in ("real", "tokyo", "0.1 s", "0.5 s")] == [260, 20, 100, 500]
     assert row["tokyo"]["gain"] > row["real"]["gain"]
+
+
+def crash():
+    """A purchase at 101 (funding of +1%), and then the coin falls to 60 in a few seconds."""
+    path = [(-10, 100), (100, 100.5), (200, 100.5), (400, 101), (5_000, 97), (5_200, 95), (5_400, 90), (5_600, 88), (59_900, 60), (61_000, 60)]
+    return [q(ms, mid) for ms, mid in path]
+
+
+def test_a_stop_closes_at_the_price_of_when_its_order_arrives():
+    free, stopped = (trade(crash(), T, 0.01, 1_000, 120, None, stop) for stop in (None, 0.05))
+    assert not free["stopped"] and free["exit"] == pytest.approx(59.99)
+    assert stopped["stopped"]
+    assert stopped["entry"] == free["entry"] == pytest.approx(101.01)
+    assert stopped["exit"] == pytest.approx(89.99)  # seen at 5,200 ms, there at 5,460
+
+
+def test_a_sooner_stop_loses_less_and_one_out_of_reach_changes_nothing():
+    late, soon = (trade(crash(), T, 0.01, 1_000, 120, delay, 0.05) for delay in (500, 20))
+    assert soon["gain"] > late["gain"]
+    assert trade(crash(), T, 0.01, 1_000, 120, None, 0.5) == trade(crash(), T, 0.01, 1_000, 120)
+
+
+def test_the_stop_works_on_the_other_side():
+    path = [(-10, 100), (100, 99.5), (200, 99.5), (400, 99), (5_000, 106), (6_000, 108), (59_900, 120), (61_000, 120)]
+    done = trade([q(ms, mid) for ms, mid in path], T, -0.01, 1_000, 120, None, 0.05)
+    assert done["stopped"] and done["exit"] == pytest.approx(106.01)
+
+
+def test_a_record_with_no_payments_takes_the_new_accounts_and_keeps_its_day(tmp_path, monkeypatch):
+    out = tmp_path / "paper.json"
+    old = new_account("2026-12-27")
+    del old["accounts"]["no stop"]
+    out.write_text(json.dumps(old))
+
+    async def nothing(*args):
+        return {}, None
+
+    monkeypatch.setattr(paper_funding, "follow", nothing)
+    asyncio.run(paper_funding.run(out, tmp_path, once=True))
+    now = json.loads(out.read_text())
+    assert now["start"] == "2026-12-27" and "no stop" in now["accounts"]

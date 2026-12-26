@@ -34,8 +34,8 @@ def check(study):
         raise ValueError(f"{study.get('name')}: {', '.join(missing)} missing")
     days = (date.fromisoformat(study["end"]) - date.fromisoformat(study["start"])).days + 1
     for c in study.get("curves", []):
-        if len(c["gains"]) != days or len(c["before"]) != days:
-            raise ValueError(f"{study['name']}: {c['label']} needs one gain for each of the {days} days")
+        if not 0 < len(c["gains"]) == len(c["before"]) <= days:
+            raise ValueError(f"{study['name']}: {c['label']} needs one gain a day, for {days} days at most")
     return study
 
 

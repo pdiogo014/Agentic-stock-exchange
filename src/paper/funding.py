@@ -5,8 +5,8 @@ a payment, and the functions below say what the strategy would have done with th
 
 The rule: a contract pays a funding of 1 percent or more. Once the price has moved by a
 quarter of that rate in the direction of the side that paid, go with it at market, and
-leave one minute after the payment. Both orders pay the fee. It is the rule of the study
-funding-delay on the Research page.
+leave one minute after the payment, or before if the price goes 5 percent against us. Both
+orders pay the fee. It is the fast strategy of the Research page.
 """
 from dataclasses import dataclass
 
@@ -19,10 +19,11 @@ FEE = 0.0005  # of the value of each order
 SHARE = 0.1  # of the account in each trade
 MOST = 10  # trades at the same payment, so the account is never borrowed
 CAPITAL = 10_000
-# the accounts: with the delay this machine really has, and as if the order arrived this
-# long after the signal, to compare with the study. 20 ms stands for a server in Tokyo, next
-# to the exchange: a guess, not measured
-DELAYS = {"real": None, "tokyo": 20, "0.1 s": 100, "0.5 s": 500}
+STOP = 0.05  # loss that closes a trade early, chosen with 2025 and checked with 2026
+# the accounts: (delay in ms, stop loss). A delay of None is the one this machine really has, the
+# others are as if the order arrived that long after the signal. 20 ms stands for a server in
+# Tokyo, next to the exchange: a guess, not measured. "no stop" is kept to see if the stop helps
+ACCOUNTS = {"real": (None, STOP), "tokyo": (20, STOP), "0.1 s": (100, STOP), "0.5 s": (500, STOP), "no stop": (None, None)}
 
 
 @dataclass(frozen=True)
@@ -85,14 +86,28 @@ def fill(quotes, at_ms, buy, usd):
     return None
 
 
-def trade(quotes, payment_ms, rate, usd, send_ms, delay_ms=None):
+def stop_time(quotes, entry, buy, from_ms, stop, send_ms, delay_ms):
+    """When the order of the stop loss reaches the exchange, or None if the price never got there.
+
+    It is sent at the first quote that closes the trade with a loss of stop or more, and is
+    as late as the entry order. So the loss can be larger than stop.
+    """
+    side = 1 if buy else -1
+    for q in quotes:
+        if q.time_ms > from_ms and side * ((q.bid if buy else q.ask) / entry - 1) <= -stop:
+            return q.seen_ms + send_ms if delay_ms is None else q.time_ms + delay_ms
+    return None
+
+
+def trade(quotes, payment_ms, rate, usd, send_ms, delay_ms=None, stop=None):
     """What one trade of usd dollars would have made. Returns a dict with:
 
     result: "traded", "no jump" or "no quotes" (they stopped before the trade was over).
-    late_ms, entry, exit and gain (a share of the order, after fees), only if traded.
+    late_ms, entry, exit, gain (a share of the order, after fees) and stopped, only if traded.
 
     delay_ms: from the signal to the order at the exchange. None is the real one: the time
     the quote took to get here, plus send_ms for the order to go back.
+    stop: close the trade before its time at this loss, as a share of the entry price.
     """
     signal = find_signal(quotes, payment_ms, rate)
     if signal is None:
@@ -105,14 +120,20 @@ def trade(quotes, payment_ms, rate, usd, send_ms, delay_ms=None):
     leave = fill(quotes, payment_ms + EXIT_MS, not buy, usd)
     if entry is None or leave is None or quotes[-1].time_ms < payment_ms + EXIT_MS:
         return {"result": "no quotes"}
+    stopped = False
+    if stop is not None:
+        at = stop_time(quotes, entry, buy, arrives, stop, send_ms, delay_ms)
+        early = None if at is None or at >= payment_ms + EXIT_MS else fill(quotes, at, not buy, usd)
+        if early is not None:
+            leave, stopped = early, True
     gain = (1 if buy else -1) * (leave / entry - 1) - FEE * (1 + leave / entry)
-    return {"result": "traded", "late_ms": arrives - signal.time_ms, "entry": entry, "exit": leave, "gain": gain}
+    return {"result": "traded", "late_ms": arrives - signal.time_ms, "entry": entry, "exit": leave, "gain": gain, "stopped": stopped}
 
 
 def new_account(start):
     """An empty record. start: the first day that counts, as YYYY-MM-DD, in UTC."""
     return {"start": start, "capital": CAPITAL, "payments": 0, "updated": None,
-            "accounts": {name: {"equity": CAPITAL, "if_charged": CAPITAL, "days": {}} for name in DELAYS}, "trades": []}
+            "accounts": {name: {"equity": CAPITAL, "if_charged": CAPITAL, "days": {}} for name in ACCOUNTS}, "trades": []}
 
 
 def add_payment(account, payment_ms, day, coins, send_ms):
@@ -127,9 +148,9 @@ def add_payment(account, payment_ms, day, coins, send_ms):
     for symbol in chosen:
         rate, quotes = coins[symbol]
         row = {"time_ms": payment_ms, "symbol": symbol, "rate": rate, "side": "buy" if rate > 0 else "sell"}
-        for name, delay in DELAYS.items():
+        for name, (delay, stop) in ACCOUNTS.items():
             usd = SHARE * before[name]["equity"]
-            done = trade(quotes, payment_ms, rate, usd, send_ms, delay)
+            done = trade(quotes, payment_ms, rate, usd, send_ms, delay, stop)
             if done["result"] == "traded":
                 done["usd"] = usd * done["gain"]
                 here = account["accounts"][name]

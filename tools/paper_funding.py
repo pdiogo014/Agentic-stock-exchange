@@ -151,6 +151,8 @@ async def run(out, tape_folder, once=False):
     today = day_of(now_ms())
     tomorrow = str(datetime.fromisoformat(today).date() + timedelta(days=1))
     account = json.loads(out.read_text()) if out.exists() else new_account(today if once else tomorrow)
+    if not account["payments"]:
+        account = new_account(account["start"])  # nothing counted yet: take the accounts of this version
     write_json(out, account)
     log.info("record from %s, %d payments so far", account["start"], account["payments"])
     while True:
