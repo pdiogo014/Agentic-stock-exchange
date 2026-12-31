@@ -11,7 +11,7 @@ const portfolio = (() => {
   const DAY = 86400000;
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  const PAST = "#c9c9c4"; // the backtest
+  const PAST = "#ffffff"; // the backtest
   const NEW = "#ffd84a"; // days the rules had never seen
   const STRATEGIES = ["Trend", "Flag"];
   // the parts it is made of. gains: its series in data.days; strategy: its number in the trades;
@@ -91,7 +91,7 @@ const portfolio = (() => {
     days.bills = days.total.map((x, i) => x - days.no_bills[i]);
   }
 
-  // [is it live, what the line under the title says]
+  // [is it live, what the line above the panels says]
   function status() {
     if (!data.live) return [false, `Updated once a month. Last day: ${longDay(data.end)}`];
     const clockOf = (ms) => `${new Date(ms).toISOString().slice(11, 19)} UTC`;
@@ -112,7 +112,7 @@ const portfolio = (() => {
           candle = true;
         }
       } catch (err) {
-        console.warn("strategy prices:", err); // the line under the title says how old the numbers are
+        console.warn("strategy prices:", err); // the line above the panels says how old the numbers are
       }
       addPrices();
       drawLive();
@@ -143,8 +143,9 @@ const portfolio = (() => {
 
   function drawStatus() {
     const [live, text] = status();
-    refs.status.className = `st-status ${live ? "on" : "off"}`;
-    if (refs.status.textContent !== text) refs.status.textContent = text;
+    const node = $("strategy-status");
+    node.className = live ? "up" : "warn";
+    if (node.textContent !== text) node.textContent = text;
   }
 
   // ---------- numbers ----------
@@ -213,7 +214,7 @@ const portfolio = (() => {
 
   // ---------- page ----------
   function section(title, note) {
-    const card = el("section", "card st-card");
+    const card = el("section", "st-card");
     const h = el("h2", null, title);
     if (note) h.append(el("span", "st-note", note));
     card.append(h);
@@ -230,24 +231,18 @@ const portfolio = (() => {
     return list;
   }
 
-  // the line that says how old the numbers are
-  function statusLine() {
-    refs.status = el("p", "st-status");
-    drawStatus();
-    return refs.status;
-  }
 
-  // stop limits and open positions, beside the chart
-  function side() {
-    const box = el("aside", "mk-side st-side");
+  // the panels of the Holding screen: [positions, stop limits]
+  function holding() {
     refs.limits = limitsBox();
-    box.append(refs.limits, holdingBox());
-    return box;
+    const list = holdingBox();
+    drawStatus();
+    return [list, refs.limits];
   }
 
   // one card per part and, under them, the part that is open
   function parts() {
-    const card = section("What the slow one is made of", "click one to see its own curve and statistics");
+    const card = el("div");
     refs.how = el("div", "st-how");
     refs.one = el("div", "st-one");
     refs.one.id = "st-one";
@@ -274,9 +269,7 @@ const portfolio = (() => {
     const live = iso(data.last) >= data.live_from;
     const from = indexOf(live ? data.live_from : data.rehearsal_from);
     const box = el("div", "st-limits");
-    const top = el("div", "side-head");
-    top.append(el("h3", null, "Stop limits of the slow one"), el("span", "mid-spread", live ? "worst drop so far" : "rehearsal"));
-    box.append(top);
+    box.append(el("p", "rs-note", live ? "The worst drop so far, and the drop at which it stops." : "The worst drop in the rehearsal of December, and the drop at which it stops."));
     const both = [["Whole account", data.days.total, data.limits.total, "stop everything"], ["Flag alone", data.days.flag, data.limits.flag, "remove the flag"]];
     for (const [label, gains, limit, then] of both) {
       const worst = -100 * path(gains, from, data.last).worst;
@@ -295,38 +288,32 @@ const portfolio = (() => {
   }
 
   function holdingBox() {
-    const box = el("div", "st-holding");
-    const top = el("div", "side-head");
-    top.append(el("h3", null, "Slow one, holding"), el("span", "mid-spread", data.live ? "now" : `end of ${shortDay(data.end)}`));
+    const box = el("div");
     const used = data.holding.reduce((s, h) => s + Math.abs(h[1]), 0);
-    const longs = data.holding.filter((h) => h[1] > 0).length;
-    const sum = el("div", "st-split");
-    const bar = el("div", "st-bar two");
-    const i = el("i");
-    i.style.width = `${used}%`;
-    bar.append(i);
-    sum.append(el("div", "st-limit-line"), bar, el("div", "st-sub", data.holding.length ? `${longs} long, ${data.holding.length - longs} short` : "no open position"));
-    sum.firstChild.append(el("span", null, `In coins ${fmt(used, 0)}%`), el("span", null, `In bills ${fmt(100 - used, 0)}%`));
-    box.append(top, sum);
-    refs.held = [];
-    if (!data.holding.length) return box;
-    const list = el("div", "tape st-list");
-    const headRow = el("div", "row head");
-    headRow.append(el("span", null, "Coin"), el("span", null, "Of account"), el("span", null, "So far"));
-    list.append(headRow);
-    const widest = Math.max(...data.holding.map((h) => Math.abs(h[1])));
-    for (const [coin, weight, since, , strategy] of data.holding) {
-      const row = el("div", `row ${weight > 0 ? "bid" : "ask"}`);
-      row.style.setProperty("--w", `${(100 * Math.abs(weight)) / widest}%`);
-      row.title = `${STRATEGIES[strategy]}, ${weight > 0 ? "long" : "short"} since ${longDay(since)}`;
-      const name = el("span", "st-coin");
-      name.append(el("b", weight > 0 ? "up" : "down", weight > 0 ? "▲" : "▼"), document.createTextNode(` ${coin}`));
-      const result = el("span");
-      refs.held.push(result);
-      row.append(name, el("span", null, `${fmt(Math.abs(weight), 1)}%`), result);
-      list.append(row);
+    const side = (sign) => data.holding.filter((h) => Math.sign(h[1]) === sign);
+    const sideText = (list) => `${list.length} coins, ${fmt(list.reduce((s, h) => s + Math.abs(h[1]), 0), 1)}%`;
+    const sum = el("p", "rs-key");
+    for (const [label, text, className] of [["In coins", `${fmt(used, 0)}%`], ["In bills", `${fmt(100 - used, 0)}%`], ["Long", sideText(side(1)), "up"], ["Short", sideText(side(-1)), "down"]]) {
+      const item = el("span", null, `${label} `);
+      item.append(el("b", className, text));
+      sum.append(item);
     }
-    box.append(list);
+    sum.append(el("span", "rs-day", data.live ? "now" : `end of ${shortDay(data.end)}`));
+    box.append(sum);
+    refs.held = [];
+    if (!data.holding.length) { box.append(el("p", "rs-note", "No open position.")); return box; }
+    const table = el("table"), top = el("thead"), head = el("tr"), body = el("tbody");
+    head.append(...[["Coin"], ["Side"], ["Part"], ["Of account", "num"], ["Since", "num"], ["So far", "num"]].map(([text, className]) => el("th", className, text)));
+    for (const [coin, weight, since, , strategy] of data.holding) {
+      const row = el("tr"), result = el("td", "num"), long = weight > 0, pill = el("td");
+      pill.append(el("span", `pill ${long ? "long" : "short"}`, long ? "LONG" : "SHORT"));
+      refs.held.push(result);
+      row.append(el("td", null, coin), pill, el("td", null, STRATEGIES[strategy]), el("td", "num", `${fmt(Math.abs(weight), 1)}%`), el("td", "num rs-day", since.slice(0, 10)), result);
+      body.append(row);
+    }
+    top.append(head);
+    table.append(top, body);
+    box.append(table);
     drawHeld();
     return box;
   }
@@ -335,8 +322,8 @@ const portfolio = (() => {
   function drawHeld() {
     refs.held.forEach((node, i) => {
       const gain = data.holding[i][3];
-      node.className = tone(gain);
-      node.textContent = signedDollars((gain / 100) * data.capital);
+      node.className = `num ${tone(gain)}`;
+      node.textContent = signedDollars((gain / 100) * data.capital, 2);
     });
   }
 
@@ -354,7 +341,7 @@ const portfolio = (() => {
     const limit = data.limits[VIEWS[name].limit];
     const base = (time) => ({
       autoSize: true,
-      layout: { background: { type: "solid", color: "transparent" }, textColor: COLORS.text, fontFamily: monoFont(), fontSize: 11 },
+      layout: { background: { type: "solid", color: "transparent" }, textColor: COLORS.text, fontFamily: monoFont(), fontSize: 13 },
       grid: { vertLines: { color: COLORS.grid }, horzLines: { color: COLORS.grid } },
       crosshair: {
         vertLine: { color: "rgba(241, 241, 238, 0.35)", labelBackgroundColor: COLORS.rule, labelVisible: time },
@@ -372,7 +359,7 @@ const portfolio = (() => {
     past.createPriceLine({ price: data.capital, color: "rgba(241, 241, 238, 0.4)", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: false, title: "" });
     const dropChart = LightweightCharts.createChart(dropBox, { ...base(true), layout: { ...base(true).layout, attributionLogo: false }, rightPriceScale: { borderColor: COLORS.rule, minimumWidth: 76, scaleMargins: { top: 0.02, bottom: 0.08 } }, localization: { priceFormatter: (v) => `${fmt(v, n.worst > -0.03 ? 1 : 0)}%` } });
     const dropArea = dropChart.addBaselineSeries({
-      ...quiet, lineWidth: 1, baseValue: { type: "price", price: 0 }, bottomLineColor: COLORS.down, bottomFillColor1: "rgba(255, 92, 77, 0.3)", bottomFillColor2: "rgba(255, 92, 77, 0.3)", topLineColor: COLORS.down,
+      ...quiet, lineWidth: 1, baseValue: { type: "price", price: 0 }, bottomLineColor: COLORS.down, bottomFillColor1: "rgba(255, 67, 61, 0.3)", bottomFillColor2: "rgba(255, 67, 61, 0.3)", topLineColor: COLORS.down,
       autoscaleInfoProvider: () => ({ priceRange: { minValue: Math.min(1.15 * 100 * n.worst, -(limit ?? 0) * 1.04, -0.5), maxValue: 0 } }),
     });
 
@@ -493,7 +480,7 @@ const portfolio = (() => {
     refs.onePair = el("div", "st-pair");
     refs.one.append(head, box, refs.oneStats, refs.onePair);
     drawOne();
-    if (scroll) goTo(refs.how.closest(".st-card"));
+    if (scroll) goTo(refs.one);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => plot && plot.font());
   }
 
@@ -675,7 +662,7 @@ const portfolio = (() => {
         if (v !== undefined) {
           year *= 1 + v / 100;
           td.textContent = signed(round(v), 1) + (partial && key === lastMonth ? "*" : "");
-          td.style.background = `rgba(${v > 0 ? "56, 214, 138" : "255, 92, 77"}, ${v === 0 ? 0 : Math.min(0.55, 0.06 + (0.45 * Math.abs(v)) / deepest)})`;
+          td.style.background = `rgba(${v > 0 ? "28, 140, 66" : "176, 32, 38"}, ${v === 0 ? 0 : Math.min(0.85, 0.15 + (0.7 * Math.abs(v)) / deepest)})`;
           if (key >= data.rehearsal_from.slice(0, 7)) td.classList.add("new");
         }
         tr.append(td);
@@ -694,7 +681,7 @@ const portfolio = (() => {
 
   // ---------- what to expect from the new test ----------
   function expectedCard() {
-    const card = section("The slow one: new test against what we expect", `from ${longDay(data.live_from)}`);
+    const card = section("New test against what we expect", `from ${longDay(data.live_from)}`);
     const W = 560, H = 250, L = 44, R = 12, T = 10, B = 26, MAX = 12;
     const good = data.expected.good.filter((r) => r[0] <= MAX), none = data.expected.none.filter((r) => r[0] <= MAX);
     const lo = -30, hi = 80;
@@ -731,7 +718,7 @@ const portfolio = (() => {
       k.append(el("span", `st-key ${cls}`), document.createTextNode(text));
       legend.append(k);
     }
-    const waiting = data.end < data.live_from ? `The yellow line starts ${data.live ? "on 1 January" : "with January, shown on 4 February"}. ` : "";
+    const waiting = data.end < data.live_from ? `The orange line starts ${data.live ? "on 1 January" : "with January, shown on 4 February"}. ` : "";
     const steps = el("ol", "st-steps");
     const running = iso(data.last) >= data.live_from;
     for (const [title, text, state] of [
@@ -745,25 +732,19 @@ const portfolio = (() => {
       steps.append(li);
     }
     const body = el("div", "st-expected"), about = el("div");
-    about.append(steps, legend, el("p", "st-foot", `${waiting}Dark band: half of the good cases. Light band: 9 in 10. In the first months a good strategy and a dead one look almost the same. It takes about a year to tell them apart.`));
+    about.append(steps, legend, el("p", "st-foot", `${waiting}Light band: half of the good cases. Dark band: 9 in 10. In the first months a good strategy and a dead one look almost the same. It takes about a year to tell them apart.`));
     body.append(about, svg);
     card.append(body);
     return card;
   }
 
   // ---------- tab ----------
-  // the gain of the month so far, on the tab
+  // the gain of the month so far, on the line above the panels
   function drawTab() {
     const month = iso(data.last).slice(0, 7);
     const gain = [...byMonth(data.days.total, indexOf(`${month}-01`), data.last).values()][0];
-    if (!refs.tabGain) {
-      refs.tabGain = el("span");
-      refs.tabMonth = el("span", "tab-change flat");
-      $("tab-strategies-now").append(refs.tabGain, refs.tabMonth);
-    }
-    refs.tabGain.className = `tab-price ${tone(gain)}`;
-    refs.tabGain.textContent = pct(gain, data.live ? 2 : 1);
-    refs.tabMonth.textContent = `${MONTHS[Number(month.slice(5)) - 1]} ${data.live ? "so far" : `to day ${Number(data.end.slice(8))}`}, slow`;
+    const node = $("strategy-month"), value = el("b", tone(gain), pct(gain, data.live ? 2 : 1));
+    node.replaceChildren(document.createTextNode(`Slow one, ${MONTHS[Number(month.slice(5)) - 1]} ${data.live ? "so far" : `to day ${Number(data.end.slice(8))}`} `), value);
   }
 
   // ---------- what research.js uses ----------
@@ -782,6 +763,6 @@ const portfolio = (() => {
     if (data.live) setTimeout(look, EVERY);
   }
 
-  const api = { load, account, trades, statusLine, side, parts, expected: expectedCard, setPeriod, showTrades: () => {}, onChange: (f) => { changed = f; } };
+  const api = { load, account, trades, holding, parts, expected: expectedCard, setPeriod, showTrades: () => {}, onChange: (f) => { changed = f; } };
   return api;
 })();

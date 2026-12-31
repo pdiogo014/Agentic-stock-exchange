@@ -25,8 +25,8 @@ const INTERVALS = {
 };
 const BARS_SHOWN = 120; // bars in view after a change of interval; scroll or zoom for more
 const MARKERS_MAX_INTERVAL_MS = 900000; // arrows only on bars small enough to tell them apart
-const VOLUME_UP = "rgba(56, 214, 138, 0.35)";
-const VOLUME_DOWN = "rgba(255, 92, 77, 0.35)";
+const VOLUME_UP = "#17713a"; // darker than the candles, so the price stands out
+const VOLUME_DOWN = "#99302c";
 const BOOK_LEVELS = 10; // rows per side of the order book, after grouping
 const TAPE_SHOWN = 30; // rows in the trade list beside the book
 const TRADES_SHOWN = 12;
@@ -35,11 +35,11 @@ const CLOSED_KEPT = 200; // closed trades kept per agent
 // lines drawn over the candles, switched on and off under the chart
 const INDICATORS = {
   vwap: { label: "VWAP", color: "#ffd84a", width: 2 },
-  ma20: { label: "MA 20", color: "#e879f9", width: 1 },
-  ma50: { label: "MA 50", color: "#7dd3fc", width: 1 },
+  ma20: { label: "MA 20", color: "#d86bff", width: 1 },
+  ma50: { label: "MA 50", color: "#3f8cff", width: 1 },
 };
 const indicatorsOn = { vwap: false, ma20: false, ma50: false, volume: true };
-const AGENT_COLORS = ["#5b8cff", "#ffa133", "#b48cff", "#2ee6c5", "#ff6fa8", "#b6e34a"];
+const AGENT_COLORS = ["#3f8cff", "#fb8b1e", "#ffffff", "#8c8c8c", "#2ee6c5", "#ff6fa8"];
 // a short coloured flash when a number changes, green for up and red for down, so live updates are easy to see.
 // One flash per number at a time, and none in a tab nobody sees: there the browser never ends them, so they pile up for
 // hours and freeze the page when the tab is opened again.
@@ -47,7 +47,7 @@ function tick(node, text, value) {
   const changed = node.textContent !== text;
   node.textContent = text;
   if (!changed || node._v === undefined || value === node._v) { node._v = value; return; }
-  const color = value > node._v ? "56,214,138" : "255,92,77";
+  const color = value > node._v ? "39,196,90" : "255,67,61";
   node._v = value;
   if (!node.animate || document.hidden) return;
   if (node._flash) node._flash.cancel();
@@ -55,12 +55,12 @@ function tick(node, text, value) {
 }
 
 const COLORS = {
-  text: "#8c8c86",
-  grid: "#1c1c1a",
-  rule: "#3a3a37",
-  ink: "#f1f1ee",
-  up: "#38d68a",
-  down: "#ff5c4d",
+  text: "#d6d6d6",
+  grid: "#1e1e1e",
+  rule: "#444444",
+  ink: "#ffffff",
+  up: "#27c45a",
+  down: "#ff433d",
 };
 
 // ---------- fonts ----------
@@ -135,74 +135,61 @@ const realDay = (sec) => new Date(sec * 1000).toISOString().slice(5, 10); // "12
 // ---------- market panels ----------
 const panels = {}; // asset -> { card, chart, series, lines, refs, tip, chartBox, markerGroups }
 
-const EXPAND_ICON =
-  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-  '<path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4"/></svg>';
+// the title bar of a panel: its code, its name, a small note
+function panelHead(code, name, note) {
+  const head = el("header");
+  head.append(el("span", "code", code), el("h2", null, name));
+  if (note) head.append(el("span", "note", note));
+  return head;
+}
 
 function buildPanel(asset) {
   const f = formatFor(asset);
-  const card = el("article", "card market");
+  const card = el("article", "market");
   card.dataset.asset = asset;
   card.hidden = true; // showMarket() shows one market at a time
 
-  // ticker bar, like on an exchange: name, last price and its change over 24 hours, then the day's numbers
-  const head = el("header", "mk-head");
-  const id = el("div", "mk-id");
-  const nameRow = el("div", "mk-name");
-  nameRow.append(el("h2", null, asset));
-  const kind = f.tag ? el("span", "kind", f.tag.toUpperCase()) : null;
-  if (kind) nameRow.append(kind);
-  const priceRow = el("div", "mk-price");
-  const last = el("div", "mk-last", "--");
-  const change = el("div", "mk-change flat", "");
-  priceRow.append(last, change);
-  id.append(nameRow, priceRow);
-
+  // the price line: last price and its change over 24 hours, then the numbers of the day
+  const quote = el("div", "line quote");
+  const last = el("span", "big", "--");
+  const change = el("span", "big flat", "");
+  const kind = el("span", "kind", (f.tag || "").toUpperCase());
   const refs = { last, change, kind };
-  const quote = el("dl", "quote");
+  quote.append(last, change);
   for (const [key, label] of [
-    ["dayHigh", "24h high"],
-    ["dayLow", "24h low"],
-    ["dayVolume", "24h volume"],
+    ["dayHigh", "High"],
+    ["dayLow", "Low"],
+    ["dayVolume", "Volume"],
     ["spread", "Spread"],
   ]) {
-    const cell = el("div", "q");
-    refs[key] = el("dd", null, "--");
-    cell.append(el("dt", null, label), refs[key]);
+    const cell = el("span");
+    refs[key] = el("b", null, "--");
+    cell.append(el("i", null, label), refs[key]);
     if (key === "spread") {
-      refs.spreadBps = el("span", "q-sub", "");
+      refs.spreadBps = el("small", null, "");
       cell.append(refs.spreadBps);
     }
     quote.append(cell);
   }
-  head.append(id, quote);
+  quote.append(el("span", "note", "last 24 hours"), kind);
 
-  // one button per market above the screen, with its price and change, like the market list of an exchange
-  const pick = el("button", "pick");
+  // one button per market, on the line of the screens
+  const pick = el("button", null, asset);
   pick.type = "button";
   pick.dataset.asset = asset;
-  const tabTop = el("span", "tab-top");
-  tabTop.append(el("span", "tab-name", asset), el("span", "tab-kind", (f.tag || "").toUpperCase()));
-  refs.tabPrice = el("span", "tab-price", "--");
-  refs.tabChange = el("span", "tab-change flat", "");
-  const tabBottom = el("span", "tab-bottom");
-  tabBottom.append(refs.tabPrice, refs.tabChange);
-  pick.append(tabTop, tabBottom);
   pick.addEventListener("click", () => showMarket(asset, true));
   $("market-pick").append(pick);
 
-  refs.legend = el("div", "legend");
-
   // chart on the left; order book and trade list on the right
   const body = el("div", "mk-body");
+  const chartPanel = el("section", "p");
   const chartBox = el("div", "chart");
   const tip = el("div", "tip");
   tip.hidden = true;
   chartBox.append(tip);
 
   const side = el("div", "mk-side");
-  const bookHead = el("div", "side-head");
-  const groupPick = el("select", "group-pick");
+  const groupPick = el("select");
   groupPick.setAttribute("aria-label", `${asset} order book price step`);
   for (const step of f.groups || [10 ** -f.priceDecimals]) {
     const o = el("option", null, String(step));
@@ -213,33 +200,24 @@ function buildPanel(asset) {
     panels[asset].group = Number(groupPick.value);
     if (panels[asset].last) renderBook(asset, panels[asset].last.a);
   });
-  const groupLabel = el("label", "group-label", "Step");
+  const groupLabel = el("label", "pick", "Step ");
   groupLabel.append(groupPick);
-  bookHead.append(el("h3", null, "Order book"), groupLabel);
+  const bookPanel = el("section", "p");
+  const bookHead = panelHead("OB", "Order book");
+  bookHead.append(groupLabel);
   refs.book = el("div", "book");
-  const tapeHead = el("div", "side-head");
-  tapeHead.append(el("h3", null, "Market trades"));
+  bookPanel.append(bookHead, refs.book);
+  const tapePanel = el("section", "p");
   refs.tape = el("div", "tape");
-  side.append(bookHead, refs.book, tapeHead, refs.tape);
-  body.append(chartBox, side);
+  tapePanel.append(panelHead("TS", "Market trades"), refs.tape);
+  side.append(bookPanel, tapePanel);
 
-  const expand = el("button", "expand");
-  expand.type = "button";
-  expand.setAttribute("aria-label", `Enlarge ${asset} chart`);
-  expand.innerHTML = EXPAND_ICON; // static markup, no data inside
-  expand.append(el("span", "expand-label", "Enlarge"));
-  expand.addEventListener("click", () => toggleExpand(card));
-
-  const close = el("button", "mk-close", "Close ✕");
-  close.type = "button";
-  close.addEventListener("click", collapse);
-
-  // toolbar above the chart: candle size and indicators on the left, trade arrows and enlarge on the right
-  const tools = el("div", "mk-tools");
-  const rangeSeg = el("div", "seg");
+  // above the chart: candle size, indicators, and whose trades get an arrow
+  const tools = el("div", "tools");
+  const rangeSeg = el("div", "seg sizes");
   rangeSeg.setAttribute("role", "group");
   rangeSeg.setAttribute("aria-label", `${asset} candle size`);
-  const indSeg = el("div", "seg toggles");
+  const indSeg = el("div", "seg");
   indSeg.setAttribute("role", "group");
   indSeg.setAttribute("aria-label", `${asset} indicators`);
   for (const [key, label, color] of [...Object.entries(INDICATORS).map(([k, d]) => [k, d.label, d.color]), ["volume", "Vol", null]]) {
@@ -248,7 +226,7 @@ function buildPanel(asset) {
     b.dataset.ind = key;
     b.setAttribute("aria-pressed", String(indicatorsOn[key]));
     if (color) {
-      const swatch = el("span", "swatch");
+      const swatch = el("span", "dot");
       swatch.style.background = color;
       b.append(swatch);
     }
@@ -259,14 +237,17 @@ function buildPanel(asset) {
     const b = e.target.closest("button[data-ind]");
     if (b) toggleIndicator(b.dataset.ind);
   });
-  const toolsLeft = el("div", "tools-group");
-  toolsLeft.append(rangeSeg, indSeg);
-  const toolsRight = el("div", "tools-group");
-  toolsRight.append(refs.legend, expand);
-  tools.append(toolsLeft, toolsRight);
+  refs.arrows = el("select");
+  refs.arrows.addEventListener("change", () => setTradeFilter(refs.arrows.value));
+  const arrowsLabel = el("label", "pick", "Trades of ");
+  arrowsLabel.append(refs.arrows);
+  tools.append(rangeSeg, indSeg, arrowsLabel);
 
-  card.append(head, tools, body, close);
+  chartPanel.append(panelHead("GP", "Price chart"), tools, chartBox);
+  body.append(chartPanel, side);
+  card.append(quote, body);
   $("markets").append(card);
+  terminal.addEnlarge(card);
 
   const chart = LightweightCharts.createChart(chartBox, {
     autoSize: true,
@@ -274,7 +255,7 @@ function buildPanel(asset) {
       background: { type: "solid", color: "transparent" },
       textColor: COLORS.text,
       fontFamily: monoFont(),
-      fontSize: 11,
+      fontSize: 13,
     },
     grid: { vertLines: { color: COLORS.grid }, horzLines: { color: COLORS.grid } },
     crosshair: {
@@ -356,6 +337,12 @@ function buildPanel(asset) {
 const saved = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private mode: not remembered */ } };
 
+// draws the market in view again, after a time without a width
+function refreshMarket() {
+  const shown = Object.keys(panels).find((name) => !panels[name].card.hidden);
+  if (shown) showMarket(shown, false);
+}
+
 // one market on screen at a time; save: remember it for the next visit (only when the person picked it)
 function showMarket(asset, save) {
   if (save) remember("market", asset);
@@ -368,16 +355,14 @@ function showMarket(asset, save) {
   }
 }
 
-// the two tabs. research.js draws Strategies and shows its tab when the data is there
+// the two pages. research.js draws Strategies and shows its tab when the data is there
 const MARKETS = "MARKETS", STRATEGIES = "STRATEGIES";
 function showPage(page, save) {
   if (save) remember("page", page);
   collapse();
-  document.body.classList.toggle("on-page", page === STRATEGIES);
   for (const [name, tab] of [[MARKETS, "tab-markets"], [STRATEGIES, "tab-strategies"]]) $(tab).setAttribute("aria-selected", String(name === page));
   document.dispatchEvent(new CustomEvent("page", { detail: page }));
-  const shown = Object.keys(panels).find((name) => !panels[name].card.hidden);
-  if (page === MARKETS && shown) showMarket(shown, false); // its chart had no width while the page was hidden
+  if (page === MARKETS) refreshMarket(); // its chart had no width while the page was hidden
 }
 $("tab-markets").addEventListener("click", () => showPage(MARKETS, true));
 $("tab-strategies").addEventListener("click", () => showPage(STRATEGIES, true));
@@ -406,69 +391,41 @@ function renderQuote(asset, a) {
   const spread = a.best_ask - a.best_bid;
   const mid = (a.best_ask + a.best_bid) / 2;
   tick(r.last, fmt(a.last, f.priceDecimals), a.last);
-  r.tabPrice.textContent = fmt(a.last, f.priceDecimals);
   r.spread.textContent = fmt(spread, f.priceDecimals);
   const bps = (spread / mid) * 10000;
-  r.spreadBps.textContent = `${fmt(bps, bps < 1 ? 2 : 1)} bps`;
+  r.spreadBps.textContent = ` ${fmt(bps, bps < 1 ? 2 : 1)} bps`;
   const day = dayStats(asset, a.last);
   if (!day) return;
   const pct = (day.change / day.open) * 100;
-  r.change.className = `mk-change ${tone(day.change)}`;
-  r.change.textContent = `${signed(day.change, f.priceDecimals)}  ${signed(pct)}%`;
-  r.tabChange.className = `tab-change ${tone(day.change)}`;
-  r.tabChange.textContent = `${signed(pct)}%`;
+  r.change.className = `big ${tone(day.change)}`;
+  r.change.textContent = `${signed(pct)}%`;
   r.dayHigh.textContent = fmt(day.high, f.priceDecimals);
   r.dayLow.textContent = fmt(day.low, f.priceDecimals);
   r.dayVolume.textContent = fmt(day.volume, f.qtyDecimals ? 2 : 0);
 }
 
-// one legend per chart: which trades get arrows, and which colour is which agent
-// tradeFilter: "none" (default), "all", or the name of one agent
+// whose trades get an arrow on the chart, up for a buy and down for a sell: "none" (default), "all", or the name of one agent
 let tradeFilter = "none";
 let legendKey = "";
-let legendAgents = [];
 function setTradeFilter(value) {
   tradeFilter = value;
-  legendKey = "";
-  renderLegend(legendAgents);
-  for (const p of Object.values(panels)) p.markerKey = null;
+  for (const [asset, p] of Object.entries(panels)) {
+    p.refs.arrows.value = value;
+    p.markerKey = null;
+    if (p.last) renderChart(asset, p.last.a);
+  }
 }
 function renderLegend(agentNames) {
-  legendAgents = agentNames;
-  const key = `${agentNames.join()}|${tradeFilter}`;
+  const key = `${agentNames.join()}|${Object.keys(panels).join()}`;
   if (legendKey === key) return;
   legendKey = key;
   for (const p of Object.values(panels)) {
-    const mode = (label, value) => {
-      const b = el("button", "key mode", label);
-      b.type = "button";
-      b.dataset.filter = value;
-      b.setAttribute("aria-pressed", String(tradeFilter === value));
-      return b;
-    };
-    const items = [el("span", "how", "Arrows:"), mode("None", "none"), mode("All", "all")];
-    for (const name of agentNames) {
-      const b = el("button", "key agent", "");
-      b.type = "button";
-      b.dataset.filter = name;
-      b.setAttribute("aria-pressed", String(tradeFilter === name));
-      const dot = el("span", "dot");
-      dot.style.background = colorFor(name);
-      b.append(dot, document.createTextNode(name));
-      items.push(b);
-    }
-    if (tradeFilter !== "none") items.push(el("span", "how", "▲ buy  ▼ sell"));
-    p.refs.legend.replaceChildren(...items);
-    if (!p.refs.legend.dataset.bound) {
-      p.refs.legend.dataset.bound = "1";
-      p.refs.legend.addEventListener("click", (e) => {
-        const b = e.target.closest("button[data-filter]");
-        if (!b) return;
-        const v = b.dataset.filter;
-        // clicking the agent that is already shown goes back to showing nothing
-        setTradeFilter(v === tradeFilter && v !== "all" && v !== "none" ? "none" : v);
-      });
-    }
+    p.refs.arrows.replaceChildren(...[["none", "nobody"], ["all", "all agents"], ...agentNames.map((name) => [name, name])].map(([value, label]) => {
+      const o = el("option", null, label);
+      o.value = value;
+      return o;
+    }));
+    p.refs.arrows.value = tradeFilter;
   }
 }
 
@@ -521,46 +478,13 @@ function showTip(asset, param) {
   p.tip.style.transform = `translate(${Math.max(4, x)}px, ${Math.max(4, y)}px)`;
 }
 
-// ---------- enlarged chart window ----------
-// The card is lifted into a window above the page. A placeholder keeps its slot,
-// so the page behind does not jump.
-let expandedCard = null;
-let placeholder = null;
-let backdrop = null;
-
-function setExpanded(card, on) {
-  if (on) {
-    placeholder = el("div", "placeholder");
-    placeholder.style.height = `${card.offsetHeight}px`;
-    card.before(placeholder);
-    backdrop = el("div", "backdrop");
-    backdrop.addEventListener("click", collapse);
-    document.body.append(backdrop);
-    expandedCard = card;
-  } else {
-    if (placeholder) placeholder.remove();
-    if (backdrop) backdrop.remove();
-    placeholder = backdrop = expandedCard = null;
-  }
-  card.classList.toggle("expanded", on);
-  document.body.classList.toggle("locked", on);
-  card.querySelector(".expand-label").textContent = on ? "Close" : "Enlarge";
-  // the chart resizes by itself; refit so the data spans the new width
-  const p = panels[card.dataset.asset];
-  setTimeout(() => showLatestBars(p), 150);
-}
-
+// a panel that fills the window (terminal.js) goes back to its place
 function collapse() {
-  if (expandedCard) setExpanded(expandedCard, false);
+  for (const p of document.querySelectorAll(".p.wide")) {
+    p.classList.remove("wide");
+    p.querySelector(".max").textContent = "Enlarge";
+  }
 }
-
-function toggleExpand(card) {
-  if (card === expandedCard) return collapse();
-  collapse();
-  setExpanded(card, true);
-}
-
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") collapse(); });
 
 // one side of the book in steps of `step`: asks round up and bids round down, like on an exchange, so a grouped
 // level never shows a better price than the orders in it. The levels arrive best first, and stay in that order.
@@ -574,17 +498,17 @@ function groupLevels(levels, step, roundUp) {
 }
 const decimalsOf = (step) => (step >= 1 ? 0 : String(step).split(".")[1].length);
 
-const narrow = matchMedia("(max-width: 900px)"); // the book goes under the chart there, with all its rows
+const narrow = matchMedia("(max-width: 999px)"); // the book goes under the chart there, with all its rows
 function renderBook(asset, a) {
   const f = formatFor(asset);
   const p = panels[asset];
   const box = p.refs.book;
   if (!a.book.asks.length && !a.book.bids.length) { box.replaceChildren(el("div", "empty-row", "Order book is empty")); return; }
   const dec = Math.min(f.priceDecimals, decimalsOf(p.group));
-  // on a short screen fewer rows per side, so the trade list below keeps about 160 px (two rows of 20 px a level,
+  // on a short screen fewer rows per side, so the trade list below keeps about 200 px (two rows of 21 px a level,
   // about 290 px for the titles, the middle line and the list)
-  const side = box.parentElement;
-  const levels = narrow.matches || !side.clientHeight ? BOOK_LEVELS : Math.max(3, Math.min(BOOK_LEVELS, Math.floor((side.clientHeight - 290) / 40)));
+  const side = box.closest(".mk-side"), wide = box.parentElement.classList.contains("wide");
+  const levels = narrow.matches || wide || !side.clientHeight ? BOOK_LEVELS : Math.max(3, Math.min(BOOK_LEVELS, Math.floor((side.clientHeight - 290) / 42)));
 
   // the running total from the best price outwards; the bar behind a row shows it, so the depth reads at a glance
   const withTotal = (levels) => { let sum = 0; return levels.map(([px, qty]) => [px, qty, (sum += qty)]); };
@@ -847,7 +771,7 @@ const marketLabel = (key) => (key === "TOTAL" ? `Total (${symbolsOf(key)})` : `$
 function setMarket(key) {
   sortAsset = key;
   curveAsset = key;
-  $("market-seg").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.key === key)));
+  $("market-seg").value = key;
   renderLeaderboard(lastFrame);
   renderCurve(lastFrame);
   renderDetail(lastFrame);
@@ -992,8 +916,6 @@ function renderLeaderboard(frame) {
   }
   const assets = marketsWithProfit(frame);
   if (!sortAsset || !assets.includes(sortAsset)) sortAsset = assets[0];
-  if (selectedAgent && !frame.agents[selectedAgent]) selectedAgent = null;
-
   const key = [assets.join(), sortAsset, names.join()].join("|");
   if (key !== board.key) { buildBoard(assets, names); board.key = key; }
 
@@ -1002,6 +924,8 @@ function renderLeaderboard(frame) {
   }));
   const score = (r) => (r.by[sortAsset] ? r.by[sortAsset].profit : -Infinity);
   rows.sort((x, y) => score(y) - score(x));
+  if (!selectedAgent || !frame.agents[selectedAgent]) selectedAgent = rows[0].name; // the first one until the person picks
+  $("agent-pick").value = selectedAgent;
 
   for (const asset of assets) {
     const m = profitHistory[asset];
@@ -1078,9 +1002,9 @@ function buildCurve() {
       background: { type: "solid", color: "transparent" },
       textColor: COLORS.text,
       fontFamily: monoFont(),
-      fontSize: 11,
+      fontSize: 13,
     },
-    grid: { vertLines: { color: COLORS.grid }, horzLines: { color: "#2a2a27" } },
+    grid: { vertLines: { color: COLORS.grid }, horzLines: { color: COLORS.grid } },
     crosshair: {
       vertLine: { color: "rgba(241, 241, 238, 0.35)", labelBackgroundColor: COLORS.rule },
       horzLine: { color: "rgba(241, 241, 238, 0.35)", labelBackgroundColor: COLORS.rule },
@@ -1120,7 +1044,7 @@ function renderCurve(frame) {
         priceFormat: { type: "custom", formatter: (v) => signed(v, 2), minMove: 0.01 },
       });
       if (Object.keys(curve.series).length === 1) {
-        curve.series[name].createPriceLine({ price: 0, color: "rgba(241, 241, 238, 0.5)", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: "" });
+        curve.series[name].createPriceLine({ price: 0, color: "rgba(255, 255, 255, 0.4)", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: false, title: "" });
       }
     }
     const series = curve.series[name];
@@ -1139,8 +1063,7 @@ function renderCurve(frame) {
     series.setData(unique);
 
     const picked = name === selectedAgent;
-    const dim = selectedAgent && !picked;
-    series.applyOptions({ color: colorFor(name) + (dim ? "66" : ""), lineWidth: picked ? 3 : 2 });
+    series.applyOptions({ color: colorFor(name), lineWidth: picked ? 3 : 1 });
   }
   curve.chart.timeScale().fitContent();
 }
@@ -1162,7 +1085,18 @@ function renderCurveLegend(frame) {
 }
 
 // ---------- window and market selectors ----------
+// one of several choices: a row of buttons, or a list when the container is a <select>
 function buildSeg(container, items, current, onPick) {
+  if (container.tagName === "SELECT") {
+    container.replaceChildren(...items.map(([key, label]) => {
+      const o = el("option", null, label);
+      o.value = key;
+      return o;
+    }));
+    container.value = current;
+    container.onchange = () => onPick(container.value);
+    return;
+  }
   container.replaceChildren(
     ...items.map(([key, label]) => {
       const b = el("button", null, label);
@@ -1185,7 +1119,8 @@ function buildControls(frame) {
   if (!assets.length) return;
   sortAsset = sortAsset || assets[0];
   curveAsset = curveAsset || assets[0];
-  buildSeg($("market-seg"), assets.map((a) => [a, `${marketName(a)} · ${symbolsOf(a)}`]), curveAsset, (key) => setMarket(key));
+  buildSeg($("market-seg"), assets.map((a) => [a, (a === "TOTAL" ? "Both" : a)]), curveAsset, (key) => setMarket(key));
+  buildSeg($("agent-pick"), Object.keys(frame.agents).map((name) => [name, name]), selectedAgent, selectAgent);
   buildSeg($("window-seg"), Object.entries(WINDOWS).map(([k, w]) => [k, w.label]), profitWindow, (key) => {
     profitWindow = key;
     renderLeaderboard(lastFrame);
@@ -1240,19 +1175,12 @@ function tradesTable(closed, ag, frame, mkt) {
   tbody.append(...rows);
   const table = el("table");
   table.append(thead, tbody);
-  const wrap = el("div", "scroll tall");
-  wrap.append(table);
-  return wrap;
+  return table;
 }
 
 function renderDetail(frame) {
   const name = selectedAgent;
-  if (!name || !frame.agents[name]) {
-    const box = el("div", "empty");
-    box.append(el("h2", null, "Agent detail"), el("p", "detail-sub", "Click an agent in the leaderboard or the chart legend to see its description, statistics and trades."));
-    $("agent-detail").replaceChildren(box);
-    return;
-  }
+  if (!name || !frame.agents[name]) return;
   const ag = frame.agents[name];
   const info = agentInfo[name] || { closed_trades: [] };
   const mkt = curveAsset; // "TOTAL", or one market
@@ -1280,15 +1208,6 @@ function renderDetail(frame) {
   }
   if (running.length) head.append(el("span", "detail-sub run", running.join("  ·  ")));
 
-  // a section with a small title and an optional note on the right
-  const block = (title, note, ...content) => {
-    const box = el("section", "dsec");
-    const top = el("div", "dsec-top");
-    top.append(el("h3", null, title));
-    if (note) top.append(el("span", "dsec-note", note));
-    box.append(top, ...content);
-    return box;
-  };
   // a short list, one line per number: the name on the left, the value on the right
   const list = (title, rows, ...extra) => {
     const group = el("div", "stat-group");
@@ -1353,11 +1272,12 @@ function renderDetail(frame) {
 
   const groups = el("div", "stat-groups");
   groups.append(profitGroup, accountGroup, tradesGroup, riskGroup);
-  const statsBlock = block("Statistics", `${marketLabel(mkt)}, ${WINDOWS[profitWindow].label.toLowerCase()}`, groups, riskNote);
+  $("agent-note").textContent = `${marketLabel(mkt)}, ${WINDOWS[profitWindow].label.toLowerCase()}`;
 
   // trades: the ones still open (current positions) first, then the closed ones
   const openCount = Object.entries(ag.positions).filter(([asset, p]) => p.side !== "flat" && (all || asset === mkt)).length;
-  const tradesBlock = block("Trades", `${marketLabel(mkt)}: ${openCount} open, ${closed.length} closed`, tradesTable(closed, ag, frame, mkt));
+  $("agent-trades-note").textContent = `${marketLabel(mkt)}: ${openCount} open, ${closed.length} closed`;
+  $("agent-trades").replaceChildren(tradesTable(closed, ag, frame, mkt));
 
   // the strategy, on top: what it does, and what it looks for
   const strategy = el("div", "strategy");
@@ -1368,18 +1288,20 @@ function renderDetail(frame) {
     strategy.append(looks);
   }
 
-  const parts = [head, strategy, statsBlock, tradesBlock];
-  const box = $("agent-detail");
-  const scrolls = [...box.querySelectorAll(".scroll")].map((n) => n.scrollTop);
-  box.replaceChildren(...parts);
-  box.querySelectorAll(".scroll").forEach((n, i) => { n.scrollTop = scrolls[i] || 0; });
+  $("agent-detail").replaceChildren(head, strategy, groups, riskNote);
 }
 
 function selectAgent(name) {
-  selectedAgent = name === selectedAgent ? null : name; // click again to clear
+  selectedAgent = name;
   renderLeaderboard(lastFrame);
   renderCurve(lastFrame);
   renderDetail(lastFrame);
+}
+
+// opens the screen of one agent
+function openAgent(name) {
+  selectAgent(name);
+  terminal.show("AG");
 }
 
 function wireLeaderboard() {
@@ -1389,15 +1311,14 @@ function wireLeaderboard() {
     const sort = e.target.closest("button.sort");
     if (sort) { setMarket(sort.dataset.sort); return; }
     const tr = pick(e);
-    if (tr) selectAgent(tr.dataset.agent);
+    if (tr) openAgent(tr.dataset.agent);
   });
   table.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return;
     const tr = pick(e);
     if (!tr || e.target.closest("button")) return;
     e.preventDefault();
-    selectAgent(tr.dataset.agent);
-    table.querySelector(`tr[data-agent="${tr.dataset.agent}"]`)?.focus();
+    openAgent(tr.dataset.agent);
   });
   $("curve-legend").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-agent]");
@@ -1426,7 +1347,6 @@ function renderTrades(trades) {
   const markets = Object.keys(panels);
   const traded = markets.filter((asset) => trades.some((t) => t.asset === asset));
   const none = markets.filter((asset) => !traded.includes(asset));
-  grid.style.setProperty("--cols", String(Math.max(1, traded.length)));
 
   const tables = traded.map((asset) => {
     const all = trades.filter((t) => t.asset === asset).sort((x, y) => y.t - x.t);
@@ -1691,7 +1611,7 @@ let lastCurveDraw = -Infinity;
 function render(frame) {
   lastFrame = frame;
   Object.keys(frame.agents).forEach(colorFor); // same colour for an agent everywhere
-  $("chip-time").textContent = realClock(frame.t);
+  $("chip-time").textContent = realClock(frame.t).slice(11);
 
   for (const [asset, frameAsset] of Object.entries(frame.assets)) {
     if (!panels[asset]) buildPanel(asset);
@@ -1726,7 +1646,6 @@ async function getJSON(path) {
 let experiment = null;
 function buildIntros(frame) {
   const exp = experiment || {};
-  if (exp.title) { $("title").textContent = exp.title; document.title = exp.title; }
   if (exp.subtitle) $("subtitle").textContent = exp.subtitle;
 
   // markets: from the experiment file, or from the frame when there is no file
@@ -1743,7 +1662,6 @@ function buildIntros(frame) {
     mList.append(card);
   }
   mBox.append(mList);
-  mBox.hidden = false;
 
   // agents: from the agent info, in the order of the frame
   const capital = Object.values(frame.agents)[0]?.initial_capital;
@@ -1766,19 +1684,11 @@ function buildIntros(frame) {
   aList.addEventListener("click", (e) => {
     const card = e.target.closest("button[data-agent]");
     if (!card) return;
-    if (selectedAgent !== card.dataset.agent) selectAgent(card.dataset.agent);
-    $("agent-detail").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("help").close();
+    openAgent(card.dataset.agent);
   });
   aBox.append(aList);
-  aBox.hidden = false;
 }
-
-// the introductions sit behind the About button, so the page opens on the markets
-$("about-btn").addEventListener("click", () => {
-  const box = $("about");
-  box.hidden = !box.hidden;
-  $("about-btn").setAttribute("aria-expanded", String(!box.hidden));
-});
 
 // everything the server has of the simulated market, sent when the page connects (again after a reconnect)
 const sim = { init: null, ready: false };
@@ -1806,7 +1716,7 @@ function renderLiveOnly(frame) {
     renderTape(asset, a);
     renderChart(asset, a);
   }
-  $("chip-time").textContent = realClock(frame.t);
+  $("chip-time").textContent = realClock(frame.t).slice(11);
   setConnection("live", "simulated market still starting");
 }
 

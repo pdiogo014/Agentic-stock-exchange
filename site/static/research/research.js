@@ -6,7 +6,7 @@
   const FILE = "research/results.json";
   const PAPER = "research/paper.json";
   const SLOW = { label: "Slow, our portfolio", small: "trend, flag and bills", source: "slow", chart: true };
-  const LINES = { slow: "#5b8cff", real: "#ffa133", tokyo: "#ffa133" };
+  const LINES = { slow: "#ffffff", real: "#fb8b1e", tokyo: "#fb8b1e" };
   const ANSWER = "With the slow strategy, yes: an hour late takes nothing that we can measure. With the fast one, not any more: 0.26 seconds late it earned in 2025 and almost nothing in 2026, and very little money ahead of us is enough to take the gain away.";
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   let studies = {}; // name -> study, as in the file
@@ -14,7 +14,6 @@
   let money = null; // the study with the curves: every day since 2021, and the last days added
   let page = null; // what follows the prices and the period on the page, from equity()
   let chosen = "Since 2025"; // the name of the period
-  let view = "months"; // the part open under the chart
   let who = "slow"; // the strategy of the months and of the trades
 
   const points = (x) => `${Math.abs(x) < 0.05 ? "" : x < 0 ? "−" : "+"}${fmt(Math.abs(x), 1)}`;
@@ -104,19 +103,15 @@
 
   // the chart, the main numbers beside it, and the parts that follow the period: all the numbers, months and trades.
   // Every period starts again with the same money. Returns those parts and what moves them
-  function equity({ curves, days, capital, question, answer }) {
+  function equity({ curves, days, capital }) {
     const years = [...new Set(days.map((d) => d.slice(0, 4)))], end = days.length;
     const periods = [["Since 2021", 0, end], ["Since 2025", days.indexOf("2025-01-01"), end], ...years.map((y) => [y, days.findIndex((d) => d.startsWith(y)), days.findLastIndex((d) => d.startsWith(y)) + 1])];
     const start = paper ? days.indexOf(paper.start) : -1; // the first day of the paper trading
     if (start >= 0) periods.push(["Live, since 27 Dec", start, end]);
-    const root = el("div", "rs-equity"), head = el("div", "rs-head"), title = el("div"), pick = el("div", "rs-periods"), top = el("div", "rs-key");
-    const body = el("div", "rs-account"), plots = el("div"), main = el("div", "rs-main"), numbers = el("div", "rs-groups");
+    const pick = $("period-pick"), top = el("div", "rs-key"), curve = el("div", "rs-equity"), plots = el("div"), main = el("div"), numbers = el("div", "rs-groups");
     const months = monthTable(curves, days, (month) => show(month[0] === period[0] ? wide : month), choose); // the same month again goes back
     const trades = tradesBox(curves, capital, choose);
-    title.append(el("p", "rs-question", question), el("p", "rs-note", answer));
-    head.append(title, pick);
-    body.append(plots, main);
-    root.append(head, top, body);
+    curve.append(top, plots);
     let period = null, wide = null; // wide: the last period chosen that is not a month
     let stats = [], chart = null, read = null, pointed = null;
 
@@ -141,13 +136,8 @@
       const [, from, to] = next;
       count();
       keepFocus(months.box, () => months.draw(next));
-      pick.replaceChildren(...(next[3] ? [...periods, next] : periods).map((p) => { // a month chosen in the table is one more button
-        const button = el("button", "", p[0]);
-        button.type = "button";
-        button.setAttribute("aria-pressed", String(p === next));
-        button.addEventListener("click", () => { show(p); pick.querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); });
-        return button;
-      }));
+      const choices = next[3] ? [...periods, next] : periods; // a month chosen in the table is one more choice
+      buildSeg(pick, choices.map((p) => [p[0], p[0]]), next[0], (name) => show(choices.find((p) => p[0] === name)));
       const day = el("span", "rs-day");
       const values = curves.map((c) => {
         const item = el("span", `rs-line${c.guess ? " guess" : ""}`, c.label), value = el("b");
@@ -184,7 +174,7 @@
       read(pointed);
     }
     const all = [...periods, ...months.periods];
-    return { root, numbers, months: months.box, trades, live, start: () => show(all.find((p) => p[0] === chosen) ?? periods[0]), stop: () => chart && chart.remove() };
+    return { curve, main, numbers, months: months.box, trades, live, start: () => show(all.find((p) => p[0] === chosen) ?? periods[0]), stop: () => chart && chart.remove() };
   }
 
   // One row for each year of the strategy chosen, or, when the period is inside one year, one row for each strategy, so
@@ -213,7 +203,7 @@
         button.type = "button";
         button.setAttribute("aria-label", `${month[0]}: ${points(v)}%. Show this month in the chart`);
         button.setAttribute("aria-pressed", String(month[0] === period[0]));
-        button.style.background = `rgba(${v > 0 ? "56, 214, 138" : "255, 92, 77"}, ${Math.abs(v) < 0.05 ? 0 : Math.min(0.55, 0.06 + 0.045 * Math.abs(v))})`; // the strongest colour from 10% on
+        button.style.background = `rgba(${v > 0 ? "28, 140, 66" : "176, 32, 38"}, ${Math.abs(v) < 0.05 ? 0 : Math.min(0.85, 0.15 + 0.07 * Math.abs(v))})`; // the strongest colour from 10% on
         button.addEventListener("click", () => pick(month));
         cell.append(button);
       }
@@ -231,9 +221,10 @@
       top.append(head);
       table.append(top, body);
       scroll.append(table);
-      const tools = el("div", "mk-tools");
+      const tools = el("div", "tools");
       tools.append(one ? el("span", "rs-day", "All three strategies") : group("Strategy", curves.map((c) => [c.source, c.label]), who, choose));
-      box.replaceChildren(tools, scroll, el("p", "rs-note", `Gain in %. ${partial && days[period[2] - 1].startsWith(last.slice(0, 4)) ? "* So far. " : ""}Click a month to see only that month everywhere on this page, and again to go back.`));
+      tools.append(el("span", "rs-day", `Gain in %. ${partial && days[period[2] - 1].startsWith(last.slice(0, 4)) ? "* So far. " : ""}Click a month to see only that month on every screen, and again to go back.`));
+      box.replaceChildren(tools, scroll);
     }
     return { box, periods: [...where.values()], draw };
   }
@@ -263,14 +254,17 @@
     box.replaceChildren(top, el("div", "st-plot-title", "Drop from the highest point"), bottom);
     const make = (node, time, format) => LightweightCharts.createChart(node, {
       autoSize: true, handleScroll: false, handleScale: false,
-      layout: { background: { type: "solid", color: "transparent" }, textColor: COLORS.text, fontSize: 11, attributionLogo: !time },
+      layout: { background: { type: "solid", color: "transparent" }, textColor: COLORS.text, fontFamily: monoFont(), fontSize: 13, attributionLogo: !time },
       grid: { vertLines: { color: COLORS.grid }, horzLines: { color: COLORS.grid } },
       rightPriceScale: { borderColor: COLORS.rule, minimumWidth: 76 }, timeScale: { borderColor: COLORS.rule, visible: time, fixLeftEdge: true, fixRightEdge: true, minBarSpacing: 0.05 },
       localization: { priceFormatter: format },
     });
     const account = make(top, false, dollars), drop = make(bottom, true, (v) => `${minus(v)}%`);
     const lines = (plot, start, value, label) => curves.map((c, k) => {
-      const series = plot.addLineSeries({ color: LINES[c.source], lineWidth: label ? 2 : 1, lineStyle: c.guess ? LightweightCharts.LineStyle.Dashed : LightweightCharts.LineStyle.Solid, priceLineVisible: false, lastValueVisible: label });
+      const common = { priceLineVisible: false, lastValueVisible: label };
+      const series = label && k === 0 // the money of the slow one, with its ground in blue
+        ? plot.addAreaSeries({ ...common, lineColor: LINES[c.source], topColor: "rgba(20, 86, 196, 0.75)", bottomColor: "rgba(20, 86, 196, 0.12)", lineWidth: 2 })
+        : plot.addLineSeries({ ...common, color: LINES[c.source], lineWidth: label ? 2 : 1, lineStyle: c.guess ? LightweightCharts.LineStyle.Dashed : LightweightCharts.LineStyle.Solid });
       series.setData([{ time: before, value: start }, ...stats()[k].line.map((_, i) => ({ time: days[from + i], value: value(stats()[k], i) }))]);
       return series;
     });
@@ -306,9 +300,9 @@
     const a = stats[0].long ? " a year" : "";
     const rows = [
       [`${dollars(capital)} became`, (s) => dollars(capital * s.money)],
-      [`Gain${a}`, (s) => `${points(s.gain)}%`],
+      [`Gain${a}`, (s) => `${points(s.gain)}%`, (s) => s.gain],
       [`Before fees${a}`, (s) => `${points(s.before)}%`],
-      ["Worst drop", (s) => `${minus(s.drop)}%`],
+      ["Worst drop", (s) => `${minus(s.drop)}%`, (s) => s.drop],
       ["Sharpe", (s) => (s.sharpe === null ? "after 30 days" : `${s.sharpe <= -0.005 ? "−" : ""}${fmt(Math.abs(s.sharpe), 2)}`)],
       ["Trades closed", (s) => fmt(s.trades, 0)],
       ["Winners", (s) => (s.trades ? `${fmt((100 * s.won) / s.trades, 0)}%` : "none yet")],
@@ -350,7 +344,7 @@
     return groups.map(([title, rows]) => compare(curves, stats, rows.filter(Boolean), title));
   }
 
-  // one column for each curve. rows: [name, (statistics, curve) => text]
+  // one column for each curve. rows: [name, (statistics, curve) => text, (statistics) => the number that gives the colour, if any]
   function compare(curves, stats, rows, title = "") {
     const box = el("div", "scroll"), table = el("table", "rs-stats"), top = el("thead"), head = el("tr"), body = el("tbody");
     head.append(el("th", "rs-group", title));
@@ -359,9 +353,9 @@
       if (c.small) cell.append(el("small", "", c.small));
       head.append(cell);
     }
-    for (const [name, value] of rows) {
+    for (const [name, value, colour] of rows) {
       const row = el("tr");
-      row.append(el("td", "", name), ...stats.map((s, k) => el("td", "num", value(s, curves[k]))));
+      row.append(el("td", "", name), ...stats.map((s, k) => el("td", `num ${colour && Math.abs(colour(s)) >= 0.05 ? tone(colour(s)) : ""}`, value(s, curves[k]))));
       body.append(row);
     }
     top.append(head);
@@ -374,13 +368,13 @@
   const cash = (x, d = 0) => `${x > 0 ? "+" : x < 0 ? "−" : ""}$${fmt(Math.abs(x), d)}`;
   const EDGES = [-40, -20, -10, 0, 10, 20, 50, 100]; // dollars, on an account of $10,000
   const ORDERS = { new: ["Newest", () => 0], best: ["Best", (a, b) => b[3] - a[3]], worst: ["Worst", (a, b) => a[3] - b[3]] };
-  const ROWS = 16;
+  const ROWS = 25;
   const inside = (trades, first, last) => trades.filter((t) => t[0] && t[0].slice(0, 10) >= first && t[0].slice(0, 10) <= last);
 
   // { box, show, choose, part, live }. show(first day, last day) draws the trades that closed in between, and the open ones
   // if the period goes to the last day; part(name) leaves only one part of the slow one. pick(source): another strategy
   function tradesBox(curves, capital, pick) {
-    const box = el("div"), body = el("div"), tools = el("div", "mk-tools"), left = el("div", "tools-group"), count = el("span", "rs-day");
+    const box = el("div"), body = el("div"), tools = el("div", "tools"), left = el("div", "tools-group"), count = el("span", "rs-day");
     const end = money.days.at(-1), mineNow = () => curves.find((c) => c.source === who);
     let curve = mineNow(), state = "all", part = "all", order = "new", page = 0, days = ["", ""];
     tools.append(left, count);
@@ -558,60 +552,44 @@
     }
   }
 
-  // the parts under the chart, one at a time
-  function views(parts) {
-    const card = el("section", "card rs-card rs-views"), tabs = el("div", "rs-tabs");
-    tabs.setAttribute("role", "tablist");
-    tabs.setAttribute("aria-label", "Details");
-    const all = parts.map(([key, label, ...content]) => {
-      const tab = el("button", "", label), panel = el("div", "rs-panel");
-      tab.type = "button";
-      tab.id = `rs-tab-${key}`;
-      tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-controls", `rs-panel-${key}`);
-      panel.id = `rs-panel-${key}`;
-      panel.setAttribute("role", "tabpanel");
-      panel.setAttribute("aria-labelledby", tab.id);
-      panel.append(...content);
-      tab.addEventListener("click", () => open(key));
-      return { key, tab, panel };
-    });
-    function open(next) {
-      view = next;
-      for (const { key, tab, panel } of all) {
-        tab.setAttribute("aria-selected", String(key === view));
-        panel.hidden = key !== view;
-      }
-    }
-    tabs.append(...all.map((v) => v.tab));
-    card.append(tabs, ...all.map((v) => v.panel));
-    open(view);
-    return { card, open };
+  // a panel of the page. on: the screen where it shows
+  function panel(on, code, name, note, ...content) {
+    const box = el("section", "p"), inside = el("div", "body");
+    box.dataset.on = on;
+    box.id = `p-${code.toLowerCase()}`;
+    box.setAttribute("aria-label", name);
+    inside.append(...content);
+    box.append(panelHead(code, name, note), inside);
+    return box;
   }
 
   // builds the whole page, with the period, the strategy and the part open before
   function draw() {
     money = allDays();
-    const place = scrollY, account = equity({ ...money, curves: money.curves.filter((c) => c.chart) });
-    const head = el("header", "rs-top"), first = el("section", "card rs-card"), notes = el("ul", "rs-notes"), now = el("div", "rs-now");
-    head.append(el("h2", "", "Can a slower trader keep an edge against faster ones?"), portfolio.statusLine(), el("p", "rs-intro", ANSWER));
-    first.append(account.root);
-    notes.append(...money.notes.map((n) => el("li", "", n)));
-    now.append(portfolio.side(), portfolio.expected());
-    const details = views([
-      ["months", "Months", account.months],
-      ["trades", "Trades", account.trades.box],
-      ["numbers", "All the numbers", account.numbers],
-      ["late", "Delay and rivals", el("p", "rs-note", "What being late and having rivals cost. Grey numbers may be only luck: zero is inside their 95% interval. The rivals are an estimate: others with the same signals who always buy and sell just before us."), late()],
-      ["slow", "Inside the slow one", portfolio.parts(), now],
-      ["how", "How it was calculated", notes],
-    ]);
+    const account = equity({ ...money, curves: money.curves.filter((c) => c.chart) });
+    const notes = el("ul", "rs-notes"), [held, limits] = portfolio.holding();
+    notes.append(el("li", "", ANSWER), ...money.notes.map((n) => el("li", "", n)));
     if (page) page.stop();
     page = account;
-    $("strategies").replaceChildren(head, first, details.card);
+    const places = new Map([...$("strategies").querySelectorAll(".p")].map((p) => [p.id, p.querySelector(".body").scrollTop]));
+    $("strategies").replaceChildren(
+      panel("EQ", "EQ", "What $10,000 became", "real prices, with fees, no real orders", account.curve),
+      panel("EQ", "NUM", "Main numbers", "", account.main),
+      panel("EQ", "MON", "Months", "", account.months),
+      panel("TRD", "TRD", "Trades", "", account.trades.box),
+      panel("LAT", "LAT", "Delay and rivals", "", el("p", "rs-note", "What being late and having rivals cost. Grey numbers may be only luck: zero is inside their 95% interval. The rivals are an estimate: others with the same signals who always buy and sell just before us."), late()),
+      panel("HOLD", "HOLD", "Slow one, holding", "", held),
+      panel("HOLD", "LIM", "Stop limits", "", limits),
+      panel("SLOW", "SLOW", "Inside the slow one", "click a part to see its own curve and statistics", portfolio.parts()),
+      panel("SLOW", "TEST", "The new test", "", portfolio.expected()),
+      panel("ALL", "ALL", "All the numbers", "", account.numbers),
+      panel("HOW", "HOW", "How it was calculated", "", notes),
+    );
+    terminal.addEnlarge($("strategies"));
+    terminal.apply();
     account.start();
-    portfolio.showTrades = (part) => { account.trades.part(part); details.open("trades"); details.card.scrollIntoView({ block: "start" }); };
-    scrollTo({ top: place, behavior: "instant" });
+    for (const [id, top] of places) $(id).querySelector(".body").scrollTop = top;
+    portfolio.showTrades = (part) => { account.trades.part(part); terminal.show("TRD"); };
   }
 
   let drawnAt = 0; // the trades have buttons, so they follow the prices once a minute

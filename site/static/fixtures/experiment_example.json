@@ -1,5 +1,5 @@
 {
-  "title": "Agent simulation on 2 assets",
+  "title": "Edge: Co-located vs Delayed Trader",
   "subtitle": "Rule agents and AI agents compete on one simulated market and one real crypto market.",
   "markets_intro": "We test two markets side by side. One is simulated on our own exchange, the other follows a real crypto price. The same agents trade both, and on the real one they paper trade, so no real money is involved.",
   "markets": [

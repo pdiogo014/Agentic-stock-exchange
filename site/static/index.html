@@ -3,86 +3,90 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Agent exchange monitor</title>
-  <meta name="claude:search" content="A prototype monitor for a simulated stock exchange where trading agents compete. It shows two assets, each with a price chart that can go full screen and an order book, a leaderboard of agents ranked by profit, a detail panel for the selected agent with its strategy and past trades, and a list of recent trades. Dark trading terminal look. Also called an exchange dashboard or order book viewer.">
+  <title>Edge: Co-located vs Delayed Trader</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Hanken+Grotesk:wght@400;500;600;700&family=Sometype+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="style.css?v=9">
-  <link rel="stylesheet" href="strategy/strategy.css?v=5">
-  <link rel="stylesheet" href="research/research.css?v=8">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inconsolata:wdth,wght@85,500;85,700&display=swap">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
-  <div class="app">
-    <header class="top">
-      <div class="titles">
-        <h1 id="title">Agent simulation on 2 assets</h1>
-        <p class="subtitle" id="subtitle">Rule agents and AI agents compete on one simulated market and one real crypto market.</p>
-      </div>
-      <div class="chips">
-        <span class="chip" id="chip-time">sim time --</span>
-        <span class="chip chip-source" id="chip-source" data-state="static">static frame</span>
-        <button class="about-btn" id="about-btn" type="button" aria-expanded="false" aria-controls="about">About</button>
-      </div>
-    </header>
+  <!-- data-on: the screens where a part shows. terminal.js has the list of screens and their codes -->
+  <header class="top">
+    <span class="brand">EDGE</span>
+    <div class="pages" role="tablist" aria-label="Pages">
+      <button id="tab-markets" type="button" role="tab" aria-selected="true">MARKETS</button>
+      <button id="tab-strategies" type="button" role="tab" aria-selected="false" hidden>STRATEGIES</button>
+    </div>
+    <form class="command" id="command" autocomplete="off">
+      <label class="hidden-label" for="command-text">Command</label>
+      <input id="command-text" spellcheck="false" placeholder="Type a code or a number">
+    </form>
+    <span class="chip" id="chip-source" data-state="reconnecting">connecting</span>
+    <span class="chip time" id="chip-time"></span>
+    <button class="help-btn" id="help-btn" type="button">HELP</button>
+  </header>
 
-    <section class="about-panel" id="about" aria-label="About this experiment" hidden>
-      <div><h2 class="about-title">The markets</h2><div class="intro" id="intro-markets" hidden></div></div>
-      <div><h2 class="about-title">The agents</h2><div class="intro" id="intro-agents" hidden></div></div>
-    </section>
-
-    <p class="error" id="error" hidden></p>
-
-    <main>
-      <section class="layout">
-        <nav class="market-tabs" role="tablist" aria-label="Pages">
-          <button class="tab" id="tab-markets" type="button" role="tab" aria-selected="true">
-            <span class="tab-top"><span class="tab-name">MARKETS</span><span class="tab-kind">REAL AND SIMULATED</span></span>
-            <span class="tab-bottom"><span class="tab-price">BTCUSDT, SIM</span></span>
-          </button>
-          <button class="tab" id="tab-strategies" type="button" role="tab" aria-selected="false" hidden>
-            <span class="tab-top"><span class="tab-name">STRATEGIES</span><span class="tab-kind">SLOW AND FAST</span></span>
-            <span class="tab-bottom" id="tab-strategies-now"></span>
-          </button>
-        </nav>
-        <section class="markets" id="markets" aria-label="Market">
-          <div class="market-pick" id="market-pick" role="group" aria-label="Market"></div>
-        </section>
-        <section class="research-view" id="strategies" aria-label="Strategies" hidden></section>
-
-        <h2 class="section-title">Agents and results</h2>
-        <aside class="side" aria-label="Agents">
-          <div class="filters" id="filters" role="group" aria-label="What the section below shows">
-            <div class="filter"><span class="filter-label">Market</span><div class="seg" id="market-seg" role="group" aria-label="Market"></div></div>
-            <div class="filter"><span class="filter-label">Period</span><div class="seg" id="window-seg" role="group" aria-label="Period"></div></div>
-            <span class="filter-note">Everything below follows these two choices.</span>
-          </div>
-          <div class="card">
-            <h2>Leaderboard</h2>
-            <div class="scroll">
-              <table id="agents-table" class="board"></table>
-            </div>
-            <div class="curve-head">
-              <h3 id="curve-title">Profit over time</h3>
-            </div>
-            <div class="curve" id="curve"></div>
-            <div class="legend curve-legend" id="curve-legend"></div>
-          </div>
-          <div class="card detail" id="agent-detail" aria-live="polite"></div>
-        </aside>
-      </section>
-
-      <section class="card" aria-labelledby="trades-title">
-        <h2 id="trades-title">Recent trades</h2>
-        <div class="trades-grid" id="trades"></div>
-      </section>
-    </main>
+  <div class="sub">
+    <nav id="screens" aria-label="Screens"></nav>
+    <div class="opts">
+      <span class="seg" id="market-pick" role="group" aria-label="Market" data-on="GP"></span>
+      <label class="pick" data-on="AG">Agent <select id="agent-pick"></select></label>
+      <label class="pick" data-on="LB AG">Market <select id="market-seg"></select></label>
+      <label class="pick" data-on="LB AG">Last <select id="window-seg"></select></label>
+      <label class="pick" data-on="EQ TRD SLOW ALL">Period <select id="period-pick"></select></label>
+    </div>
+  </div>
+  <div class="line" data-on="EQ HOLD">
+    <h1 data-on="EQ">Can a slower trader keep an edge against faster ones?</h1>
+    <span id="strategy-status"></span>
+    <span class="month-now" id="strategy-month"></span>
   </div>
 
+  <main>
+    <section class="page" id="page-markets" aria-label="Markets">
+      <div class="markets" id="markets" data-on="GP"></div>
+      <section class="p" id="p-profit" data-on="LB AG" aria-labelledby="curve-title">
+        <header><span class="code">PNL</span><h2 id="curve-title">Profit over time</h2></header>
+        <div class="curve" id="curve"></div>
+        <div class="legend" id="curve-legend"></div>
+      </section>
+      <section class="p" id="p-board" data-on="LB" aria-label="Leaderboard">
+        <header><span class="code">LB</span><h2>Leaderboard</h2><span class="note">click an agent to open it</span></header>
+        <div class="body"><table id="agents-table" class="board"></table></div>
+      </section>
+      <section class="p" id="p-fills" data-on="LB" aria-label="Recent trades">
+        <header><span class="code">FILL</span><h2>Recent trades of the agents</h2></header>
+        <div class="body" id="trades"></div>
+      </section>
+      <section class="p" id="p-agent" data-on="AG" aria-label="Agent">
+        <header><span class="code">AG</span><h2>Statistics</h2><span class="note" id="agent-note"></span></header>
+        <div class="body" id="agent-detail"></div>
+      </section>
+      <section class="p" id="p-agent-trades" data-on="AG" aria-label="Trades of the agent">
+        <header><span class="code">TRD</span><h2>Trades</h2><span class="note" id="agent-trades-note"></span></header>
+        <div class="body" id="agent-trades"></div>
+      </section>
+    </section>
+    <section class="page" id="strategies" aria-label="Strategies" hidden></section>
+  </main>
+
+  <footer class="coins" id="coins" aria-label="Prices of other coins"></footer>
+
+  <dialog id="help" aria-label="Help">
+    <header><h2>Help</h2><button type="button" id="help-close">Close</button></header>
+    <p class="intro-text" id="subtitle"></p>
+    <h3>Commands</h3>
+    <div class="commands" id="command-list"></div>
+    <h3>The markets</h3>
+    <div id="intro-markets"></div>
+    <h3>The agents</h3>
+    <div id="intro-agents"></div>
+  </dialog>
 
   <script src="vendor/lightweight-charts.js"></script>
-  <script src="app.js?v=13"></script>
-  <script src="strategy/strategy.js?v=4"></script>
-  <script src="research/research.js?v=10"></script>
+  <script src="app.js?v=14"></script>
+  <script src="terminal.js?v=1"></script>
+  <script src="strategy/strategy.js?v=5"></script>
+  <script src="research/research.js?v=11"></script>
 </body>
 </html>
