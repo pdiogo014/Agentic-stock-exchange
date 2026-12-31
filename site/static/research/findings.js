@@ -40,6 +40,7 @@ const findings = (() => {
     ]],
     ["What we found", [
       `Gain in 2026 so far: ${f.fast2026}.`,
+      "The drop comes from the delay, not from how we count: the same 2,284 trades of 2025 and 2026 earn 0.34% an order with no delay and 0.09% at the 0.26\u00a0s of our server, and two placebo tests show no drop.",
       "From October to 26 December 2026 the average trade lost money at every delay, even at 0.02\u00a0s.",
       "Binance may still charge the funding to whoever enters this soon. In 2026, from our server, 1 charge in about 100 trades is enough to lose the gain.",
       "About $7,000 of rivals ahead of us would take the whole gain, by our estimate. For the trend of the slow one it is about $1,000 million.",
