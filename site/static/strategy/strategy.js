@@ -732,7 +732,7 @@ const portfolio = (() => {
       steps.append(li);
     }
     const body = el("div", "st-expected"), about = el("div");
-    about.append(steps, legend, el("p", "st-foot", `${waiting}Light band: half of the good cases. Dark band: 9 in 10. In the first months a good strategy and a dead one look almost the same. It takes about a year to tell them apart.`));
+    about.append(steps, legend, el("p", "st-foot", `${waiting}Light band: half of the good cases. Dark band: 9 in 10. In the first months a good strategy and a dead one look almost the same. A year can show a clear failure, but it takes more than two years to confirm a good one.`));
     body.append(about, svg);
     card.append(body);
     return card;
@@ -763,6 +763,9 @@ const portfolio = (() => {
     if (data.live) setTimeout(look, EVERY);
   }
 
-  const api = { load, account, trades, holding, parts, expected: expectedCard, setPeriod, showTrades: () => {}, onChange: (f) => { changed = f; } };
+  // the middle result after 12 months of new prices, in %. kind: "good" (as good as the backtest) or "none" (no edge)
+  const after12 = (kind) => data.expected[kind].find((r) => r[0] === 12)[3];
+
+  const api = { load, after12, account, trades, holding, parts, expected: expectedCard, setPeriod, showTrades: () => {}, onChange: (f) => { changed = f; } };
   return api;
 })();

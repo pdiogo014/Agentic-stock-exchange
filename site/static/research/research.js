@@ -7,7 +7,6 @@
   const PAPER = "research/paper.json";
   const SLOW = { label: "Slow, our portfolio", small: "trend, flag and bills", source: "slow", chart: true };
   const LINES = { slow: "#ffffff", real: "#fb8b1e", tokyo: "#fb8b1e" };
-  const ANSWER = "With the slow strategy, yes: an hour late takes nothing that we can measure. With the fast one, not any more: 0.26 seconds late it earned in 2025 and almost nothing in 2026, and very little money ahead of us is enough to take the gain away.";
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   let studies = {}; // name -> study, as in the file
   let paper = null; // the paper trading of the fast one, or null where no program writes it
@@ -540,6 +539,29 @@
     return box;
   }
 
+  // ---------- the numbers of the Findings screen ----------
+  function facts() {
+    const { days, curves } = money, end = days.length;
+    const slow = curves.find((c) => c.source === "slow"), fast = curves.find((c) => c.source === "real");
+    const since = (curve, day, to = "9") => { // null where there are no days yet
+      const from = days.findIndex((d) => d >= day), after = days.findIndex((d) => d > to);
+      return from < 0 ? null : statistics(curve, days, from, after < 0 ? end : after);
+    };
+    const byDelay = curves.filter((c) => c.late).sort((a, b) => a.late - b.late);
+    const all = since(slow, "2021-01-01"), december = since(slow, "2026-12-01", "2026-12-31"), counted = since(slow, "2027-01-01");
+    const paperFast = paper && since(fast, paper.start);
+    const trend = ["No delay", "1 hour", "1 day", "3 days"].map((label) => studies["trend-delay"].points.find((p) => p.label === label));
+    const middle = (kind) => `${points(portfolio.after12(kind))}%`;
+    return {
+      good: middle("good"), none: middle("none"),
+      fast2026: byDelay.map((c) => `${points(since(c, "2026-01-01", "2026-12-31").total)}% at ${c.late}\u00a0s${c.where ? ` (${c.where})` : ""}`).join(", "),
+      slowGain: `${points(all.gain)}%`, slowDrop: `${fmt(-all.drop, 1)}%`,
+      trend: trend.map((p) => `${points(p.gain)}% with ${p.label === "No delay" ? "no delay" : `${p.label} of delay`}`).join(", "),
+      fastNew: paperFast ? `Since 27 December 2026: ${paperFast.trades} trades and ${points2(paperFast.total)}% on the account. It proves nothing yet: it takes about 300 trades to tell a gain of 0.2% a trade from luck.` : "The paper trading runs only on our server.",
+      slowNew: `December 2026, a rehearsal: ${points(december.total)}%. ${counted ? `Since 1 January 2027, the record that counts: ${points(counted.total)}%.` : "The record that counts starts on 1 January 2027."} It stops if the account drops 25% from its highest point.`,
+    };
+  }
+
   // ---------- the page ----------
   async function readPaper() {
     try {
@@ -568,7 +590,7 @@
     money = allDays();
     const account = equity({ ...money, curves: money.curves.filter((c) => c.chart) });
     const notes = el("ul", "rs-notes"), [held, limits] = portfolio.holding();
-    notes.append(el("li", "", ANSWER), ...money.notes.map((n) => el("li", "", n)));
+    notes.append(...money.notes.map((n) => el("li", "", n)));
     if (page) page.stop();
     page = account;
     const places = new Map([...$("strategies").querySelectorAll(".p")].map((p) => [p.id, p.querySelector(".body").scrollTop]));
@@ -576,6 +598,8 @@
       panel("EQ", "EQ", "What $10,000 became", "real prices, with fees, no real orders", account.curve),
       panel("EQ", "NUM", "Main numbers", "", account.main),
       panel("EQ", "MON", "Months", "", account.months),
+      panel("FIND", "FIND", "Can a slower trader keep an edge?", `what we know on ${findings.WRITTEN}`, findings.answer()),
+      panel("FIND", "BOTH", "The two strategies", "", findings.table(facts())),
       panel("TRD", "TRD", "Trades", "", account.trades.box),
       panel("LAT", "LAT", "Delay and rivals", "", el("p", "rs-note", "What being late and having rivals cost. Grey numbers may be only luck: zero is inside their 95% interval. The rivals are an estimate: others with the same signals who always buy and sell just before us."), late()),
       panel("HOLD", "HOLD", "Slow one, holding", "", held),

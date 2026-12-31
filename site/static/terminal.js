@@ -4,7 +4,7 @@ const terminal = (() => {
   // page -> its screens, in the order of the menu: [code, name]
   const SCREENS = {
     [MARKETS]: [["GP", "Market"], ["LB", "Agents"], ["AG", "One agent"]],
-    [STRATEGIES]: [["EQ", "Overview"], ["TRD", "Trades"], ["LAT", "Delay and rivals"], ["HOLD", "Holding"], ["SLOW", "Inside the slow one"], ["ALL", "All the numbers"], ["HOW", "How it was calculated"]],
+    [STRATEGIES]: [["EQ", "Overview"], ["FIND", "Findings"], ["TRD", "Trades"], ["LAT", "Delay and rivals"], ["HOLD", "Holding"], ["SLOW", "Inside the slow one"], ["ALL", "All the numbers"], ["HOW", "How it was calculated"]],
   };
   // the other codes: a panel inside one of the screens
   const PANELS = { OB: ["Order book", "GP"], TS: ["Market trades", "GP"], PNL: ["Profit over time", "LB"], FILL: ["Recent trades of the agents", "LB"], NUM: ["Main numbers", "EQ"], MON: ["Months", "EQ"] };
@@ -120,7 +120,7 @@ const terminal = (() => {
     button.append(el("b", null, code), document.createTextNode(name));
     button.addEventListener("click", () => { $("help").close(); run(code); });
     return button;
-  }), ...[["1 to 7", "A screen of the menu"], ["1M to 1D", "Candle size"], ["2025", "A year, or SINCE 2021"]].map(([code, name]) => {
+  }), ...[["1 to 8", "A screen of the menu"], ["1M to 1D", "Candle size"], ["2025", "A year, or SINCE 2021"]].map(([code, name]) => {
     const row = el("span", null, "");
     row.append(el("b", null, code), document.createTextNode(name));
     return row;
