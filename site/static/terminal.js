@@ -1,4 +1,4 @@
-// The terminal around the panels: the screens of each page, the command line, the help and the line of coin prices.
+// The terminal around the panels: the screens of each page, the command line and the help.
 // A part of the page shows on the screens named in its data-on. app.js, strategy.js and research.js fill the parts.
 const terminal = (() => {
   // page -> its screens, in the order of the menu: [code, name]
@@ -125,30 +125,6 @@ const terminal = (() => {
     row.append(el("b", null, code), document.createTextNode(name));
     return row;
   }));
-
-  // ---------- prices of other coins ----------
-  // straight from the public market data of Binance, no key. Without it the line stays empty
-  const COINS = ["BTC", "ETH", "SOL", "BNB", "XRP", "DOGE"];
-  const COINS_URL = `https://data-api.binance.vision/api/v3/ticker/24hr?type=MINI&symbols=${encodeURIComponent(JSON.stringify(COINS.map((c) => `${c}USDT`)))}`;
-  async function readCoins() {
-    if (document.hidden) return;
-    try {
-      const res = await fetch(COINS_URL);
-      if (!res.ok) throw new Error(String(res.status));
-      const by = Object.fromEntries((await res.json()).map((x) => [x.symbol, x]));
-      $("coins").replaceChildren(...COINS.filter((c) => by[`${c}USDT`]).map((c) => {
-        const x = by[`${c}USDT`], last = Number(x.lastPrice), change = 100 * (last / Number(x.openPrice) - 1), item = el("span");
-        item.append(el("b", null, c), document.createTextNode(fmt(last, last < 10 ? 4 : 2)), el("i", tone(change), `${signed(change)}%`));
-        return item;
-      }));
-    } catch (err) {
-      console.info("prices of other coins:", err.message);
-      $("coins").replaceChildren(); // old prices are not shown as if they were new
-    }
-  }
-  readCoins();
-  setInterval(readCoins, 10000);
-  document.addEventListener("visibilitychange", readCoins);
 
   addEnlarge(document);
   apply();

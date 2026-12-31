@@ -280,10 +280,7 @@ th.num, td.num { text-align: right; }
 .st-expected svg .none { stroke: var(--down); stroke-width: 2; stroke-dasharray: 5 4; }
 .st-expected svg .real { stroke: var(--amber); stroke-width: 2.5; }
 
-/* ---- other coins, and the help ---- */
-.coins { display: flex; gap: 4px 26px; min-height: 26px; padding: 3px 10px; border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
-.coins b { margin-right: 7px; color: var(--amber); }
-.coins i { margin-left: 7px; }
+/* ---- the help ---- */
 dialog { width: min(960px, 94vw); max-height: 88vh; padding: 0 0 12px; border: 1px solid #6b6b6b; background: var(--bg); color: var(--ink); }
 dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
 dialog > header { display: flex; justify-content: space-between; padding: 4px 12px; background: var(--head); }
@@ -316,7 +313,6 @@ dialog h3 { padding: 10px 12px 3px; color: var(--amber); }
   .p.wide .rs-equity { height: 100%; }
   .rs-split, .rs-two, .rs-groups, .st-how, .about-markets, .about-agents { grid-template-columns: minmax(0, 1fr); }
   .rs-months { min-width: 860px; }
-  .coins { overflow-x: auto; }
 }
 @media (max-width: 700px) {
   .top { flex-wrap: wrap; }
