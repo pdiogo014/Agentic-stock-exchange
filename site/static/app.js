@@ -971,7 +971,6 @@ function renderLeaderboard(frame) {
   const score = (r) => (r.by[sortAsset] ? r.by[sortAsset].profit : -Infinity);
   rows.sort((x, y) => score(y) - score(x));
   if (!selectedAgent || !frame.agents[selectedAgent]) selectedAgent = rows[0].name; // the first one until the person picks
-  $("agent-pick").value = selectedAgent;
 
   for (const asset of assets) {
     const m = profitHistory[asset];
@@ -1166,7 +1165,8 @@ function buildControls(frame) {
   sortAsset = sortAsset || assets[0];
   curveAsset = curveAsset || assets[0];
   buildSeg($("market-seg"), assets.map((a) => [a, (a === "TOTAL" ? "Both" : a)]), curveAsset, (key) => setMarket(key));
-  buildSeg($("agent-pick"), Object.keys(frame.agents).map((name) => [name, name]), selectedAgent, selectAgent);
+  buildSeg($("fills-pick"), [["one", selectedAgent], ["all", "all agents"]], fillsOf, showFills);
+  showFills(fillsOf);
   buildSeg($("window-seg"), Object.entries(WINDOWS).map(([k, w]) => [k, w.label]), profitWindow, (key) => {
     profitWindow = key;
     renderLeaderboard(lastFrame);
@@ -1322,7 +1322,9 @@ function renderDetail(frame) {
 
   // trades: the ones still open (current positions) first, then the closed ones
   const openCount = Object.entries(ag.positions).filter(([asset, p]) => p.side !== "flat" && (all || asset === mkt)).length;
-  $("agent-trades-note").textContent = `${marketLabel(mkt)}: ${openCount} open, ${closed.length} closed`;
+  const one = $("fills-pick").querySelector('[data-key="one"]');
+  if (one) one.textContent = name;
+  $("fills-note").textContent = fillsOf === "one" ? `${marketLabel(mkt)}: ${openCount} open, ${closed.length} closed` : "newest first";
   $("agent-trades").replaceChildren(tradesTable(closed, ag, frame, mkt));
 
   // the strategy, on top: what it does, and what it looks for
@@ -1344,10 +1346,22 @@ function selectAgent(name) {
   renderDetail(lastFrame);
 }
 
-// opens the screen of one agent
+// an agent picked in the leaderboard: its numbers and its trades
 function openAgent(name) {
+  showFills("one");
   selectAgent(name);
-  terminal.show("AG");
+  terminal.show("AG"); // the help opens an agent from any screen
+  if (narrow.matches) $("p-agent").scrollIntoView(); // there its panel is under the leaderboard
+}
+
+// the trades panel: the round trips of the agent picked ("one"), or the latest trades of all of them ("all")
+let fillsOf = "one";
+function showFills(key) {
+  fillsOf = key;
+  for (const b of $("fills-pick").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.key === key));
+  $("agent-trades").hidden = key !== "one";
+  $("trades").hidden = key !== "all";
+  if (lastFrame) renderDetail(lastFrame);
 }
 
 function wireLeaderboard() {

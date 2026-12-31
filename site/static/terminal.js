@@ -3,11 +3,11 @@
 const terminal = (() => {
   // page -> its screens, in the order of the menu: [code, name]
   const SCREENS = {
-    [MARKETS]: [["GP", "Market"], ["LB", "Agents"], ["AG", "One agent"]],
+    [MARKETS]: [["GP", "Market"], ["AG", "Agents"]],
     [STRATEGIES]: [["EQ", "Overview"], ["FIND", "Findings"], ["TRD", "Trades"], ["LAT", "Delay and rivals"], ["HOLD", "Holding"], ["SLOW", "Inside the slow one"], ["ALL", "All the numbers"], ["HOW", "How it was calculated"]],
   };
   // the other codes: a panel inside one of the screens
-  const PANELS = { OB: ["Order book", "GP"], TS: ["Market trades", "GP"], PNL: ["Profit over time", "LB"], FILL: ["Recent trades of the agents", "LB"], NUM: ["Main numbers", "EQ"], MON: ["Months", "EQ"] };
+  const PANELS = { OB: ["Order book", "GP"], TS: ["Market trades", "GP"], PNL: ["Profit over time", "AG"], LB: ["Leaderboard", "AG"], STAT: ["Statistics of one agent", "AG"], NUM: ["Main numbers", "EQ"], MON: ["Months", "EQ"] };
   const pageOf = (code) => Object.keys(SCREENS).find((page) => SCREENS[page].some(([c]) => c === code));
   const first = (page) => { const old = saved(`screen ${page}`); return pageOf(old) === page ? old : SCREENS[page][0][0]; };
   let page = MARKETS;
@@ -65,6 +65,7 @@ const terminal = (() => {
     STRAT: ["Strategies page", () => !$("tab-strategies").hidden && showPage(STRATEGIES, true)],
     ...Object.fromEntries(Object.values(SCREENS).flat().map(([code, name]) => [code, [name, () => show(code)]])),
     ...Object.fromEntries(Object.entries(PANELS).map(([code, [name, screen]]) => [code, [name, () => show(screen)]])),
+    FILL: ["Recent trades of all agents", () => { showFills("all"); return show("AG"); }],
     BTC: ["Real Bitcoin", () => pickMarket("BTCUSDT")],
     SIM: ["Simulated market", () => pickMarket("SIM")],
     HELP: ["This help", () => $("help").showModal()],

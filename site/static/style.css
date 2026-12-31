@@ -79,14 +79,11 @@ main { flex: 1; display: flex; }
 .p.wide { position: fixed; inset: 0; z-index: 5; }
 .body, .tape { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #4a4a4a #000; }
 
-[data-screen="LB"] { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 0.85fr); }
-[data-screen="LB"] #p-profit { grid-area: 1 / 1; }
-[data-screen="LB"] #p-board { grid-area: 2 / 1; }
-[data-screen="LB"] #p-fills { grid-area: 1 / 2 / 3 / 3; }
-[data-screen="AG"] { grid-template: auto minmax(220px, 1fr) / minmax(0, 1fr) minmax(0, 1.1fr); }
-[data-screen="AG"] #p-agent { grid-area: 1 / 1; }
-[data-screen="AG"] #p-profit { grid-area: 2 / 1; }
-[data-screen="AG"] #p-agent-trades { grid-area: 1 / 2 / 3 / 3; }
+[data-screen="AG"] { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 0.95fr); }
+[data-screen="AG"] #p-profit { grid-area: 1 / 1 / 3 / 2; }
+[data-screen="AG"] #p-board { grid-area: 3 / 1; }
+[data-screen="AG"] #p-agent { grid-area: 1 / 2; }
+[data-screen="AG"] #p-fills { grid-area: 2 / 2 / 4 / 3; }
 [data-screen="EQ"] { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 480px; }
 [data-screen="EQ"] #p-mon { grid-column: 1 / 3; }
 [data-screen="FIND"] { grid-template-rows: auto minmax(0, 1fr); }
@@ -179,7 +176,7 @@ th.num, td.num { text-align: right; }
 .strategy { padding: 4px 10px; color: #e2e2e2; }
 .strategy-looks { margin-top: 3px; }
 .strategy-looks .k { float: left; margin-right: 8px; color: var(--amber); }
-.stat-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 28px; padding: 4px 10px; }
+.stat-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 28px; padding: 4px 10px; }
 .stat-group h4 { padding-bottom: 1px; border-bottom: 1px solid var(--line); }
 .hero-main { display: flex; align-items: baseline; gap: 10px; }
 .hero-value { font-size: 21px; font-weight: 700; }
@@ -335,6 +332,7 @@ dialog h3 { padding: 10px 12px 3px; color: var(--amber); }
   .fd-points::before { content: attr(data-name); color: var(--dim); }
 }
 @media (max-width: 700px) {
+  .stat-groups { grid-template-columns: minmax(0, 1fr); }
   .top { flex-wrap: wrap; }
   .brand, .chip.time { display: none; }
   .command { order: 2; flex-basis: 100%; }

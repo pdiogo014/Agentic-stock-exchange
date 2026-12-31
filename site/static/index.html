@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inconsolata:wdth,wght@85,500;85,700&display=swap">
-  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
   <!-- data-on: the screens where a part shows. terminal.js has the list of screens and their codes -->
@@ -30,9 +30,8 @@
     <nav id="screens" aria-label="Screens"></nav>
     <div class="opts">
       <span class="seg" id="market-pick" role="group" aria-label="Market" data-on="GP"></span>
-      <label class="pick" data-on="AG">Agent <select id="agent-pick"></select></label>
-      <label class="pick" data-on="LB AG">Market <select id="market-seg"></select></label>
-      <label class="pick" data-on="LB AG">Last <select id="window-seg"></select></label>
+      <label class="pick" data-on="AG">Market <select id="market-seg"></select></label>
+      <label class="pick" data-on="AG">Last <select id="window-seg"></select></label>
       <label class="pick" data-on="EQ TRD SLOW ALL">Period <select id="period-pick"></select></label>
     </div>
   </div>
@@ -45,26 +44,23 @@
   <main>
     <section class="page" id="page-markets" aria-label="Markets">
       <div class="markets" id="markets" data-on="GP"></div>
-      <section class="p" id="p-profit" data-on="LB AG" aria-labelledby="curve-title">
+      <section class="p" id="p-profit" data-on="AG" aria-labelledby="curve-title">
         <header><span class="code">PNL</span><h2 id="curve-title">Profit over time</h2></header>
         <div class="curve" id="curve"></div>
         <div class="legend" id="curve-legend"></div>
       </section>
-      <section class="p" id="p-board" data-on="LB" aria-label="Leaderboard">
-        <header><span class="code">LB</span><h2>Leaderboard</h2><span class="note">click an agent to open it</span></header>
+      <section class="p" id="p-board" data-on="AG" aria-label="Leaderboard">
+        <header><span class="code">LB</span><h2>Leaderboard</h2><span class="note">click an agent to see its numbers and trades</span></header>
         <div class="body"><table id="agents-table" class="board"></table></div>
       </section>
-      <section class="p" id="p-fills" data-on="LB" aria-label="Recent trades">
-        <header><span class="code">FILL</span><h2>Recent trades of the agents</h2></header>
-        <div class="body" id="trades"></div>
-      </section>
       <section class="p" id="p-agent" data-on="AG" aria-label="Agent">
-        <header><span class="code">AG</span><h2>Statistics</h2><span class="note" id="agent-note"></span></header>
+        <header><span class="code">STAT</span><h2>Statistics</h2><span class="note" id="agent-note"></span></header>
         <div class="body" id="agent-detail"></div>
       </section>
-      <section class="p" id="p-agent-trades" data-on="AG" aria-label="Trades of the agent">
-        <header><span class="code">TRD</span><h2>Trades</h2><span class="note" id="agent-trades-note"></span></header>
+      <section class="p" id="p-fills" data-on="AG" aria-label="Trades">
+        <header><span class="code">FILL</span><h2>Trades of</h2><span class="seg" id="fills-pick" role="group" aria-label="Trades of"></span><span class="note" id="fills-note"></span></header>
         <div class="body" id="agent-trades"></div>
+        <div class="body" id="trades" hidden></div>
       </section>
     </section>
     <section class="page" id="strategies" aria-label="Strategies" hidden></section>
@@ -82,8 +78,8 @@
   </dialog>
 
   <script src="vendor/lightweight-charts.js"></script>
-  <script src="app.js?v=15"></script>
-  <script src="terminal.js?v=3"></script>
+  <script src="app.js?v=16"></script>
+  <script src="terminal.js?v=4"></script>
   <script src="strategy/strategy.js?v=6"></script>
   <script src="research/findings.js?v=1"></script>
   <script src="research/research.js?v=12"></script>
