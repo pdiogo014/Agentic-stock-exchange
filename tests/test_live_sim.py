@@ -13,6 +13,7 @@ from src.exchange.order import Side
 from src.market.live_sim import (
     INTERVALS,
     KEEP_BARS,
+    KEEP_TRADES,
     OURS,
     PROFIT_FINE_MS,
     TAPE,
@@ -241,6 +242,8 @@ def test_init_message(busy):
     curves = msg["profit"]["SIM"]["agents"]
     assert set(curves) == set(OURS)
     assert all(curve["points"] for curve in curves.values())
+    assert set(msg["trade_bars"]["SIM"]) == set(INTERVALS)
+    assert msg["trade_bars"]["SIM"]["1m"]  # some of our agents traded
 
 
 # Disk
@@ -255,6 +258,18 @@ def test_save_and_load_carries_on_the_same(tmp_path):
     run(b, 10)
     assert a.asset() == b.asset()
     assert a.agents() == b.agents()
+
+
+def test_a_file_saved_before_the_trade_bars_gets_them_from_the_trades_kept(tmp_path, busy):
+    rows = busy.trade_bars.message()
+    path = tmp_path / "state.pkl"
+    busy.save(path)
+    old = LiveMarket.load(path)
+    del old.trade_bars
+    old.save(path)
+    back = LiveMarket.load(path)
+    assert len(busy.trades) == KEEP_TRADES or back.trade_bars.message() == rows
+    run(back, 1)
 
 
 def test_a_file_saved_before_the_regimes_still_runs(tmp_path):

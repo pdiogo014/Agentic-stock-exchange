@@ -15,8 +15,9 @@ from collections import deque
 from pathlib import Path
 
 from src.feed.binance import PRICE_SCALE, QTY_SCALE
-from src.market.live_sim import Book
+from src.market.live_sim import INTERVALS, Book
 from src.market.simulation import Simulation
+from src.market.trade_bars import TradeBars
 from src.paper.agents import make_agents, rescale
 from src.paper.exchange import MARKET, PaperExchange
 
@@ -59,6 +60,7 @@ class PaperMarket:
         self.books = {name: Book() for name in names}  # Book counts units of 0.00001 BTC and dollars
         self.next_id = 1
         self.trades = deque(maxlen=KEEP_TRADES)  # rows for the site, oldest first
+        self.trade_bars = TradeBars(INTERVALS)
         self.closed = {name: deque(maxlen=KEEP_CLOSED) for name in names}
         self.profit_fine = {name: deque() for name in names}
         self.profit_coarse = {name: [] for name in names}
@@ -132,6 +134,7 @@ class PaperMarket:
                "buyer": name if ours_bought else None, "seller": None if ours_bought else name,
                "status": "open" if trade_id in book.open_ids else "closed"}
         self.trades.append(row)
+        self.trade_bars.add_rows([row])
         self._new.append(row)
 
     def _close_rows(self, name):
@@ -213,7 +216,11 @@ class PaperMarket:
         if not path.exists():
             return None
         with path.open("rb") as f:
-            return pickle.load(f)
+            market = pickle.load(f)
+        if not hasattr(market, "trade_bars"):  # files saved before the rows of each candle
+            market.trade_bars = TradeBars(INTERVALS)
+            market.trade_bars.add_rows(market.trades)
+        return market
 
 
 def add_to_frame(frame, parts):
@@ -233,7 +240,7 @@ def add_to_frame(frame, parts):
 
 def add_to_init(message, paper):
     """The init message of the simulated market with the paper market in it: its trades,
-    each agent's closed round trips, and its profit curves. paper may be None. The
+    their rows for each candle, each agent's closed round trips, and its profit curves. paper may be None. The
     simulated market's round trips get their asset too, so the site can tell them apart."""
     asset = message["asset"]
     for info in message["info"].values():
@@ -245,4 +252,5 @@ def add_to_init(message, paper):
         if name in paper.closed:
             info["closed_trades"] = sorted(info["closed_trades"] + list(paper.closed[name]), key=lambda t: t["exit_t"])
     message["profit"][ASSET] = paper.profit()
+    message["trade_bars"][ASSET] = paper.trade_bars.message()
     return message

@@ -27,6 +27,7 @@ from src.market.scenario import (
     TICKS_PER_DOLLAR,
     crowd_market,
 )
+from src.market.trade_bars import TradeBars
 
 ASSET = "SIM"
 TICK = 1 / TICKS_PER_DOLLAR  # dollars per tick
@@ -154,6 +155,7 @@ class LiveMarket:
         self.tape = deque(maxlen=TAPE)  # [time, dollars, units, side], newest last
         self.candles = {key: [] for key in INTERVALS}
         self.trades = deque(maxlen=KEEP_TRADES)  # trades with one of ours, oldest first
+        self.trade_bars = TradeBars(INTERVALS)
         self.closed = {name: deque(maxlen=KEEP_CLOSED) for name in OURS}
         # profit curves, [time, profit] points: one a minute for the last PROFIT_FINE_MS, one an hour before
         self.profit_fine = {name: deque() for name in OURS}
@@ -239,6 +241,7 @@ class LiveMarket:
         # open while the bot of the trade still holds the position this fill opened or added to
         row["status"] = "open" if trade_id in self.books[bot_of(row)].open_ids else "closed"
         self.trades.append(row)
+        self.trade_bars.add_rows([row])
         self._new.append(row)
 
     def _close_rows(self, name):
@@ -361,6 +364,7 @@ class LiveMarket:
             "asset": ASSET,
             "candles": self.candles,
             "recent_trades": list(self.trades),
+            "trade_bars": {ASSET: self.trade_bars.message()},
             "info": {name: {**OURS[name], "closed_trades": list(self.closed[name])} for name in OURS},
             "profit": {ASSET: {
                 "started": self.started, "now": self.sim.time_ms,
@@ -401,4 +405,7 @@ class LiveMarket:
         if not hasattr(fundamental, "regimes"):  # files saved before the calm and agitated periods
             fundamental.regimes = ()
             fundamental.moods = []
+        if not hasattr(market, "trade_bars"):  # files saved before the rows of each candle
+            market.trade_bars = TradeBars(INTERVALS)
+            market.trade_bars.add_rows(market.trades)
         return market

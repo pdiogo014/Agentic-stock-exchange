@@ -13,7 +13,6 @@ const ASSET_FORMAT = {
 // and candles come only from the live frames, with real UTC times; everything else on the page stays as it was.
 const LIVE_ASSETS = ["BTCUSDT"];
 const isLive = (asset) => LIVE_ASSETS.includes(asset);
-const AGENT_TAGS = { momentum: "MOM", mean_reversion: "MR", market_maker: "MM", noise_1: "N1" };
 // candle size, like on TradingView: the selector changes the bars, not the time window
 const INTERVALS = {
   "1m": { label: "1 min", ms: 60000 },
@@ -24,7 +23,7 @@ const INTERVALS = {
   "1d": { label: "1 day", ms: 86400000 },
 };
 const BARS_SHOWN = 120; // bars in view after a change of interval; scroll or zoom for more
-const MARKERS_MAX_INTERVAL_MS = 900000; // arrows only on bars small enough to tell them apart
+const TRADE_BARS_KEPT = 300; // candles with the trades of our agents, per size, as on the server
 const VOLUME_UP = "#17713a"; // darker than the candles, so the price stands out
 const VOLUME_DOWN = "#99302c";
 const BOOK_LEVELS = 10; // rows per side of the order book, after grouping
@@ -86,7 +85,6 @@ function el(tag, className, text) {
 const fmt = (n, d) => n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const signed = (n, d = 2) => (n > 0 ? "+" : n < 0 ? "-" : "") + fmt(Math.abs(n), d);
 const tone = (n) => (n > 0 ? "up" : n < 0 ? "down" : "flat");
-const agentTag = (name) => AGENT_TAGS[name] || name.slice(0, 3).toUpperCase();
 const formatFor = (asset) => ASSET_FORMAT[asset] || { priceDecimals: 2, qtyDecimals: 2 };
 
 // real market time, UTC: "2026-12-10 13:50:03 UTC"
@@ -124,7 +122,6 @@ function duration(ms) {
 const aggressor = (trade) => (trade.side === "buy" ? trade.buyer : trade.seller);
 const botOf = (trade) => (trade.buyer && trade.seller ? aggressor(trade) : trade.buyer || trade.seller);
 const botSide = (trade) => (botOf(trade) === trade.buyer ? "buy" : "sell");
-const otherBot = (trade) => (botOf(trade) === trade.buyer ? trade.seller : trade.buyer);
 
 // chart time axis is in whole simulated seconds
 const chartSeconds = (ms) => Math.floor(ms / 1000);
@@ -300,13 +297,19 @@ function buildPanel(asset) {
 
   // open, high, low, close of the bar under the cursor, top left like on TradingView
   const ohlc = el("div", "ohlc");
-  chartBox.append(ohlc);
+  refs.arrowKey = el("div", "arrow-key"); // the colour of each agent, while the arrows of all of them show
+  refs.arrowKey.hidden = true;
+  const overChart = el("div", "over-chart");
+  overChart.append(ohlc, refs.arrowKey);
+  chartBox.append(overChart);
 
   const emptyNote = el("div", "empty-note", "No price data yet");
   emptyNote.hidden = true;
   chartBox.append(emptyNote);
 
-  panels[asset] = { card, pick, chart, series, volume, ind, ohlc, refs, tip, chartBox, emptyNote, markerGroups: [], interval: "1m", needsView: true, needsFull: true, hover: false, markerKey: null, barCount: 0, last: null, lastBar: null, lastLine: null, group: Number(groupPick.value), tapeKey: null };
+  panels[asset] = { card, pick, chart, series, volume, ind, ohlc, refs, tip, chartBox, emptyNote, marks: null, markerGroups: [], interval: "1m", needsView: true, needsFull: true, hover: false, markerKey: null, barCount: 0, last: null, lastBar: null, lastLine: null, group: Number(groupPick.value), tapeKey: null };
+  panels[asset].marks = new TradeMarks();
+  series.attachPrimitive(panels[asset].marks);
   // A hidden chart has no width, and bars placed then get squeezed on the right, with an empty space on the left. So the
   // view waits for the width. With few bars, a new width (window, phone turned) also puts all of them back in view.
   chart.timeScale().subscribeSizeChange((width) => {
@@ -404,7 +407,7 @@ function renderQuote(asset, a) {
   r.dayVolume.textContent = fmt(day.volume, f.qtyDecimals ? 2 : 0);
 }
 
-// whose trades get an arrow on the chart, up for a buy and down for a sell: "none" (default), "all", or the name of one agent
+// whose trades get an arrow on the chart: "none" (default), "all", or the name of one agent
 let tradeFilter = "none";
 let legendKey = "";
 function setTradeFilter(value) {
@@ -426,6 +429,7 @@ function renderLegend(agentNames) {
       return o;
     }));
     p.refs.arrows.value = tradeFilter;
+    p.refs.arrowKey.replaceChildren(...agentNames.map(agentName));
   }
 }
 
@@ -453,19 +457,16 @@ function showTip(asset, param) {
   if (!group) { p.tip.hidden = true; return; }
 
   const f = formatFor(asset);
-  p.tip.replaceChildren(
-    ...group.trades.map((t) => {
-      const who = botOf(t);
-      const other = otherBot(t);
-      const row = el("div");
-      const line = el("div", "tip-line");
-      const dot = el("span", "dot");
-      dot.style.background = colorFor(who);
-      line.append(dot, document.createTextNode(`${who} ${botSide(t) === "buy" ? "bought" : "sold"} ${fmt(t.qty, f.qtyDecimals)} @ ${fmt(t.price, f.priceDecimals)}`));
-      row.append(line, el("div", "tip-sub", other ? `${clock(t.t)} against ${other}` : clock(t.t)));
-      return row;
-    }),
-  );
+  // one line for each agent and side: how much, at what average price, and in how many trades
+  const lines = el("div", "tip-lines");
+  for (const { name, row } of group.agents) {
+    for (const [did, k, colour] of [["bought", 1, "up"], ["sold", 4, "down"]]) {
+      if (!row[k]) continue;
+      lines.append(agentName(name), el("span", colour, did), el("span", "num", fmt(row[k + 1], f.qtyDecimals)), el("span", "num", `@ ${fmt(row[k + 2] / row[k + 1], f.priceDecimals)}`), el("span", "num muted", row[k] > 1 ? `${row[k]} trades` : "1 trade"));
+    }
+  }
+  const net = group.net ? `${group.net > 0 ? "Bought" : "Sold"} ${fmt(Math.abs(group.net), f.qtyDecimals)} more than ${group.net > 0 ? "sold" : "bought"}` : "As much bought as sold";
+  p.tip.replaceChildren(lines, el("div", tone(group.net), net));
   p.tip.hidden = false;
 
   const box = p.chartBox;
@@ -681,45 +682,90 @@ function renderChart(asset, a) {
   drawIndicators(p, rows, full, fromTime);
   updateLastLine(asset);
 
-  // an arrow per trade, on the bar it happened in, coloured by the agent that sent the order
-  // (redrawn only when the trades or the bar size change)
+  // one arrow on each candle with trades of the agents chosen (made again only when the trades or the candle size change)
   const markerKey = `${state.tradeVersion}|${p.interval}|${tradeFilter}`;
   if (p.markerKey !== markerKey) {
     p.markerKey = markerKey;
-    const firstBar = rows.length ? chartSeconds(rows[0][0]) : Infinity;
-    const groups = new Map();
-    for (const t of size <= MARKERS_MAX_INTERVAL_MS && tradeFilter !== "none" ? state.trades.filter((x) => x.asset === asset && (tradeFilter === "all" || botOf(x) === tradeFilter)) : []) {
-      const time = chartSeconds(Math.floor(t.t / size) * size);
-      if (time < firstBar) continue; // older than the bars loaded
-      if (!groups.has(time)) groups.set(time, []);
-      groups.get(time).push(t);
-    }
-    p.markerGroups = [...groups].map(([time, list]) => ({ time, trades: list }));
-
-    // one arrow per bot, side and bar; a count when the same bot traded the same way more than once in the bar
-    const markers = [];
-    for (const g of p.markerGroups) {
-      const per = new Map();
-      for (const t of g.trades) {
-        const key = `${botOf(t)}|${botSide(t)}`;
-        per.set(key, (per.get(key) || 0) + 1);
-      }
-      for (const [key, count] of per) {
-        const [who, side] = key.split("|");
-        markers.push({
-          time: g.time,
-          position: side === "buy" ? "belowBar" : "aboveBar",
-          shape: side === "buy" ? "arrowUp" : "arrowDown",
-          color: colorFor(who),
-          text: agentTag(who) + (count > 1 ? `×${count}` : ""),
-        });
-      }
-    }
-    p.series.setMarkers(markers.sort((x, y) => x.time - y.time));
+    p.markerGroups = tradeFilter === "none" ? [] : tradeGroups(asset, p.interval, rows);
   }
+  p.marks.show(p.markerGroups);
+  p.refs.arrowKey.hidden = tradeFilter !== "all";
   if (p.needsView && rows.length && p.chart.timeScale().width()) { // no width yet: subscribeSizeChange() in buildPanel does it
     showLatestBars(p);
     p.needsView = false;
+  }
+}
+
+// ---------- the trades of our agents, candle by candle ----------
+// asset -> candle size -> agent -> rows [start, buys, quantity bought, dollars paid, sells, quantity sold, dollars received]
+let tradeBars = {};
+function addTradeBar(trade) {
+  const sizes = (tradeBars[trade.asset] ??= {});
+  for (const [name, k] of [[trade.buyer, 1], [trade.seller, 4]]) {
+    if (!name) continue;
+    for (const [key, { ms }] of Object.entries(INTERVALS)) {
+      const rows = ((sizes[key] ??= {})[name] ??= []), start = trade.t - (trade.t % ms);
+      if (!rows.length || rows[rows.length - 1][0] !== start) rows.push([start, 0, 0, 0, 0, 0, 0]);
+      if (rows.length > TRADE_BARS_KEPT) rows.shift();
+      const row = rows[rows.length - 1];
+      row[k] += 1;
+      row[k + 1] += trade.qty;
+      row[k + 2] += trade.qty * trade.price;
+    }
+  }
+}
+
+// the candles with trades of the agents chosen: [{ time, bar, agents: [{ name, row }], net }]. net: bought less sold
+function tradeGroups(asset, interval, bars) {
+  const byStart = new Map(bars.map((bar) => [bar[0], bar])), groups = new Map();
+  for (const [name, rows] of Object.entries(tradeBars[asset]?.[interval] ?? {})) {
+    if (tradeFilter !== "all" && tradeFilter !== name) continue;
+    for (const row of rows) {
+      const bar = byStart.get(row[0]);
+      if (!bar) continue; // older than the candles loaded
+      if (!groups.has(row[0])) groups.set(row[0], { time: chartSeconds(row[0]), bar, agents: [], net: 0 });
+      const group = groups.get(row[0]);
+      group.agents.push({ name, row });
+      group.net += row[2] - row[5];
+    }
+  }
+  for (const group of groups.values()) if (Math.abs(group.net) < 1e-7) group.net = 0; // what the sums leave behind
+  for (const group of groups.values()) group.agent = group.net ? leader(group) : null;
+  return [...groups.values()];
+}
+
+// the agent that weighed most in a candle: the one with the largest difference on the side that won
+const leader = (group) => group.agents.reduce((best, a) => ((a.row[2] - a.row[5]) * Math.sign(group.net) > (best.row[2] - best.row[5]) * Math.sign(group.net) ? a : best)).name;
+
+// draws the arrows: under the candle, pointing up, when more was bought than sold; over it, pointing down, when more was
+// sold; a grey dot when it was the same. The colour is the one of the agent that weighed most, and the larger the
+// difference, the larger the arrow
+class TradeMarks {
+  groups = [];
+  attached({ chart, series, requestUpdate }) { Object.assign(this, { chart, series, requestUpdate }); }
+  show(groups) {
+    if (!groups.length && !this.groups.length) return;
+    this.groups = groups;
+    this.requestUpdate?.();
+  }
+  paneViews() { return [{ zOrder: () => "top", renderer: () => ({ draw: (target) => target.useMediaCoordinateSpace(({ context }) => this.draw(context)) }) }]; }
+  draw(ctx) {
+    const scale = this.chart.timeScale(), widest = Math.min(7.5, Math.max(3, 0.7 * scale.options().barSpacing));
+    const seen = this.groups.map((g) => ({ ...g, x: scale.timeToCoordinate(g.time) })).filter((g) => g.x !== null && g.x > -10 && g.x < scale.width() + 10);
+    const most = Math.max(...seen.map((g) => Math.abs(g.net)));
+    for (const { x, net, bar, agent } of seen) {
+      const up = net >= 0, half = net ? Math.max(Math.min(3.5, widest), widest * Math.sqrt(Math.abs(net) / most)) : 1.5;
+      const tip = this.series.priceToCoordinate(up ? bar[3] : bar[2]) + (up ? 5 : -5); // clear of the wick
+      ctx.fillStyle = net ? colorFor(agent) : "#9b9b9b";
+      ctx.beginPath();
+      if (net) {
+        const base = tip + (up ? 1.5 : -1.5) * half;
+        ctx.moveTo(x, tip);
+        ctx.lineTo(x - half, base);
+        ctx.lineTo(x + half, base);
+      } else ctx.arc(x, tip + 2, half, 0, 2 * Math.PI);
+      ctx.fill();
+    }
   }
 }
 
@@ -1448,6 +1494,7 @@ function ingest(frame) {
   const sent = new Set();
   for (const tr of frame.trades || []) {
     state.trades.push(tr);
+    addTradeBar(tr);
     if (tr.id !== undefined) state.tradeById.set(tr.id, tr);
     sent.add(tr.asset);
   }
@@ -1699,6 +1746,8 @@ function onSimInit(message) {
   addTotal(profitHistory);
   const history = { candles: { [message.asset]: message.candles }, recent_trades: message.recent_trades };
   state = { history, trades: [...message.recent_trades], tradeById: new Map(message.recent_trades.map((t) => [t.id, t])), tradeVersion: state.tradeVersion + 1 };
+  tradeBars = message.trade_bars ?? {};
+  if (!message.trade_bars) message.recent_trades.forEach(addTradeBar); // an older server
   attachLiveCandles();
   lastProfitPoint = -Infinity;
   tradesDrawn = -1;

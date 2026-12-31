@@ -120,6 +120,14 @@ def test_saved_and_loaded(tmp_path):
     assert set(back.exchange.book.orders) == set(m.exchange.book.orders)
 
 
+def test_a_file_saved_before_the_trade_bars_gets_them_from_the_trades_kept(tmp_path):
+    m = filled_market_maker()
+    rows = m.trade_bars.message()
+    del m.trade_bars
+    m.save(tmp_path / "state.pkl")
+    assert PaperMarket.load(tmp_path / "state.pkl").trade_bars.message() == rows
+
+
 def test_load_without_a_file(tmp_path):
     assert PaperMarket.load(tmp_path / "none.pkl") is None
 
@@ -233,7 +241,7 @@ def test_add_to_frame_with_nothing_new():
 
 def init():
     done = {"side": "long", "qty": 5, "entry_t": START - 10, "exit_t": START - 5, "pnl": 1.0}
-    return {"asset": "SIM", "recent_trades": [{"id": 1, "t": START - 5}],
+    return {"asset": "SIM", "recent_trades": [{"id": 1, "t": START - 5}], "trade_bars": {"SIM": {}},
             "info": {name: {"closed_trades": [dict(done)]} for name in IDS},
             "profit": {"SIM": {"started": START - 10}}}
 
@@ -253,3 +261,5 @@ def test_add_to_init_with_paper_market():
     assert assets == ["SIM", ASSET]
     assert set(message["profit"]) == {"SIM", ASSET}
     assert set(message["profit"][ASSET]["agents"]) == set(IDS)
+    rows = message["trade_bars"][ASSET]["1m"]["market_maker"]
+    assert sum(row[1] + row[4] for row in rows) == m.fills

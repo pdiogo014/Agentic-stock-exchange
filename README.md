@@ -31,7 +31,7 @@ One asset until phase 5. The site grows a little with each phase.
 ## Done so far
 
 - Project layout and Python environment (uv, Python 3.11 or newer), with tests running.
-- The site in `site/static/`: two markets (simulated SIM and real BTCUSDT), candlestick charts with agent trade arrows, order book, leaderboard, per agent statistics and risk, recent trades, and a replay mode at 5 frames per second.
+- The site in `site/static/`: two markets (simulated SIM and real BTCUSDT), candlestick charts with agent trade arrows (one per candle, by what our agents bought less what they sold), order book, leaderboard, per agent statistics and risk, recent trades, and a replay mode at 5 frames per second.
 - The site looks like a trading terminal: two pages (Markets and Strategies), each split into screens with few panels. Every screen has a short code that can be typed at the top (`GP`, `LB`, `TRD`, `LAT`...); `HELP` lists them all.
 - A Strategies page on the site: what we know so far about the question of the project, on real prices, with a slow strategy and a fast one side by side. Its page is in `site/static/research/`, and the parts that only the slow one has are in `site/static/strategy/`. Its Findings screen (`findings.js`) says what each strategy is, what we expect to see, what we tested and what we concluded. The page only shows results: there is no account and no order.
   - The slow one is a trend and flag strategy tested on past Binance prices, with its open positions, its stop limits and every trade. On the server a separate program (not in this repository) recalculates it after every 4 hour candle and writes `live.json` and `prices.json`; without them the page shows `strategy.json`, the last monthly result.
