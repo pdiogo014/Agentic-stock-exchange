@@ -30,7 +30,7 @@ const BOOK_LEVELS = 10; // rows per side of the order book, after grouping
 const TAPE_SHOWN = 30; // rows in the trade list beside the book
 const TRADES_SHOWN = 12;
 const TRADES_KEPT = 2000; // trades of our agents kept in the page
-const CLOSED_KEPT = 200; // closed trades kept per agent
+const CLOSED_KEPT = 200; // closed trades kept per agent and market, as on the server
 // lines drawn over the candles, switched on and off under the chart
 const INDICATORS = {
   vwap: { label: "VWAP", color: "#ffd84a", width: 2 },
@@ -1291,7 +1291,7 @@ function renderDetail(frame) {
         ["Last trade", lastTradeText(name, frame.t, mkt)],
       ]);
 
-  // 3. its closed trades, all time
+  // 3. its closed trades, only the last ones kept
   const losses = closed.length - wins;
   const has = closed.length > 0;
   const tradesGroup = list("Closed trades", [
@@ -1313,8 +1313,8 @@ function renderDetail(frame) {
     ["Max drawdown %", risk ? `-${fmt(risk.drawdownPct, 2)}%` : "--", risk && risk.drawdownAbs > 0 ? "down" : ""],
   ]);
   const riskNote = el("p", "dsec-foot", risk
-    ? `Risk uses ${risk.hours} hourly returns, annualised, risk free rate 0. Closed trades count all time.`
-    : "Risk needs at least a day of history in this period. Closed trades count all time.");
+    ? `Risk uses ${risk.hours} hourly returns, annualised, risk free rate 0. Closed trades: the last ${CLOSED_KEPT} per market.`
+    : `Risk needs at least a day of history in this period. Closed trades: the last ${CLOSED_KEPT} per market.`);
 
   const groups = el("div", "stat-groups");
   groups.append(profitGroup, accountGroup, tradesGroup, riskGroup);
@@ -1527,7 +1527,8 @@ function ingest(frame) {
     if (!info) continue;
     const { agent, ...rest } = ev;
     info.closed_trades.push(rest);
-    if (info.closed_trades.length > CLOSED_KEPT) info.closed_trades.shift();
+    const same = info.closed_trades.filter((t) => t.asset === rest.asset);
+    if (same.length > CLOSED_KEPT) info.closed_trades.splice(info.closed_trades.indexOf(same[0]), 1); // the oldest of that market
   }
 
   // candles of the simulated markets (the live ones grow in onLiveFrame)
