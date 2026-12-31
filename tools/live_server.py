@@ -2,7 +2,7 @@
 
 Usage: uv run python tools/live_server.py [--symbol btcusdt] [--host localhost] [--port 8765]
        [--every 0.2] [--state data/sim/state.pkl] [--seed 1] [--warm-up-days 7]
-       [--paper-state data/paper/state.pkl]
+       [--paper-state data/paper/state.pkl] [--trade-log data/ours]
 
 BTCUSDT is the real market, from the Binance feed. SIM is our simulated market with our agents,
 run here at the speed of the clock (src/market/live_sim.py). It never stops: it is saved to
@@ -16,6 +16,10 @@ Our four agents also paper trade the real BTCUSDT market (src/paper/live.py): on
 when the first book arrives, are saved to --paper-state every minute and when the server
 stops, and carry on from there. Each minute the log shows their equity in dollars. The site
 shows them next to SIM: each agent has a position, trades and a profit curve in both markets.
+
+The pages get only the last trades of each agent. All of them go to --trade-log, one file per
+market and day (src/feed/trade_log.py), from the moment the server starts: the past that a new
+simulated market runs first is not in it.
 
 Then serve the site (cd site/static && python3 -m http.server 8000) and open
 http://localhost:8000. Each page first gets the past candles of BTCUSDT and everything of SIM
@@ -39,6 +43,7 @@ from websockets.asyncio.server import broadcast, serve
 from src.feed.klines import history_message
 from src.feed.live_frame import FrameMaker
 from src.feed.stream import FeedState, now_ms, run, stream_url
+from src.feed.trade_log import TradeLog
 from src.market.live_sim import LiveMarket
 from src.paper.live import PaperMarket, add_to_frame, add_to_init, mid
 
@@ -67,16 +72,22 @@ async def keep_history(symbol, history, every, clients):
         await asyncio.sleep(every)
 
 
-def make_frame(state, maker, market, now, paper=None):
+def make_frame(state, maker, market, now, paper=None, trade_log=None):
     """One frame with both markets: the real one (once its first book has arrived) and
     the simulated one, with our agents and their new trades (once it is ready). Our
     agents' paper trades on the real market go in too; they are taken from the paper
-    market at every frame, so they do not pile up while the simulated market starts."""
+    market at every frame, so they do not pile up while the simulated market starts.
+    The new trades of our agents, and their round trips that ended, go to trade_log, also
+    while the simulated market is still starting and the pages cannot show them."""
     frame = maker.frame(state, now) or {"t": now, "real_t": now, "server_t": now, "assets": {}, "agents": {}, "trades": []}
     paper_parts = paper.frame_parts() if paper is not None else None
+    if trade_log is not None and paper_parts is not None:
+        trade_log.write(paper_parts["trades"], paper_parts["closed_trades"])
     if market is None:
         return frame
     parts = market.frame_parts()
+    if trade_log is not None:
+        trade_log.write(parts["trades"], parts["closed_trades"])
     frame["assets"]["SIM"] = parts["asset"]
     frame["agents"] = parts["agents"]
     frame["trades"] = parts["trades"]
@@ -94,10 +105,10 @@ def init_message(market, paper):
     return add_to_init(market.init_message(), paper)
 
 
-async def send_frames(state, maker, sim, paper, clients, every):
+async def send_frames(state, maker, sim, paper, clients, every, trade_log=None):
     """Every `every` seconds, run the simulated market up to now, make a frame and send it
     to every open page. The frame is made even with no page open, so the new trades do
-    not pile up. When the simulated market becomes ready, and again when a new paper
+    not pile up, and make_frame writes them to trade_log. When the simulated market becomes ready, and again when a new paper
     market starts, every open page first gets everything (the pages that connect later
     get it in page())."""
     announced = (sim["market"] is not None, paper["market"] is not None)
@@ -112,7 +123,7 @@ async def send_frames(state, maker, sim, paper, clients, every):
                 if clients:
                     broadcast(clients, json.dumps(init_message(market, paper["market"])))
             market.advance(now)
-        frame = make_frame(state, maker, market, now, paper["market"])
+        frame = make_frame(state, maker, market, now, paper["market"], trade_log)
         if clients:
             broadcast(clients, json.dumps(frame))
 
@@ -166,11 +177,12 @@ def make_market(sim, path, seed, warm_up_days):
     log.info("simulated market ready")
 
 
-async def serve_live(symbol, host, port, every, state_path, seed, warm_up_days, paper_path):
+async def serve_live(symbol, host, port, every, state_path, seed, warm_up_days, paper_path, trade_log_path=None):
     """Run the feed, the simulated market, the websocket server and the frame loop
     together, until stopped. A saved simulated market is loaded at once; a new one is made
     in a background thread while the real market is already served. The simulated market
-    is saved on the way out, and so is the paper market."""
+    is saved on the way out, and so is the paper market. With trade_log_path, every trade
+    of our agents is written there."""
     state = FeedState(keep_trades=1000)  # the paper market needs every trade since its last step
     maker = FrameMaker(asset=symbol.upper())
     sim = {"market": LiveMarket.load(state_path)}
@@ -182,6 +194,7 @@ async def serve_live(symbol, host, port, every, state_path, seed, warm_up_days, 
     paper = {"market": PaperMarket.load(paper_path)}
     if paper["market"] is not None:
         log.info("paper market loaded: %s", paper["market"].summary())
+    trade_log = TradeLog(trade_log_path) if trade_log_path is not None else None
     clients = set()
     history = {"text": None}
 
@@ -207,12 +220,14 @@ async def serve_live(symbol, host, port, every, state_path, seed, warm_up_days, 
             log.info("frames on ws://%s:%d", host, port)
             await asyncio.gather(
                 run(state, url=stream_url(symbol)),
-                send_frames(state, maker, sim, paper, clients, every),
+                send_frames(state, maker, sim, paper, clients, every, trade_log),
                 keep_history(symbol, history, HISTORY_EVERY, clients),
                 keep_saving(sim, state_path, SAVE_EVERY),
                 keep_paper(state, paper, paper_path, PAPER_EVERY),
             )
     finally:
+        if trade_log is not None:
+            trade_log.close()
         if sim["market"] is not None:
             sim["market"].save(state_path)
             log.info("simulated market saved")
@@ -234,6 +249,8 @@ def main(argv=None):
     parser.add_argument("--warm-up-days", type=float, default=7, help="days of past a new simulated market runs first")
     parser.add_argument("--paper-state", type=pathlib.Path, default=ROOT / "data" / "paper" / "state.pkl",
                         help="where the paper market is saved")
+    parser.add_argument("--trade-log", type=pathlib.Path, default=ROOT / "data" / "ours",
+                        help="folder where every trade of our agents is written, one file per market and day")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -243,7 +260,7 @@ def main(argv=None):
     signal.signal(signal.SIGTERM, stop)  # systemd stops with SIGTERM: save and leave
     try:
         asyncio.run(serve_live(args.symbol, args.host, args.port, args.every, args.state, args.seed, args.warm_up_days,
-                               args.paper_state))
+                               args.paper_state, args.trade_log))
     except (KeyboardInterrupt, SystemExit):
         pass
 

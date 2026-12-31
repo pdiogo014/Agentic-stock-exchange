@@ -1,6 +1,9 @@
 """Records a replay of the exchange: frames at 5 per second, starting from the static example frame.
 Not the real simulator. It only has to produce frames that are coherent (equity, profit, book, trades)."""
-import json, random, pathlib, collections
+import collections
+import json
+import pathlib
+import random
 
 random.seed(11)
 SRC = pathlib.Path(__file__).resolve().parent.parent / "site" / "static" / "fixtures"
@@ -22,10 +25,10 @@ BOT_VS_BOT = 0.1      # share of our fills whose counterparty is another one of 
 PASSIVE = 0.5         # the market maker is often the passive side, hit by an outside aggressor
 EXT_P = {"SIM": 0.3, "BTCUSDT": 0.35}  # chance per frame of a trade between others, which only moves price and volume
 
-frame0 = json.load(open(SRC / "frame_example.json"))
-hist = json.load(open(SRC / "history_example.json"))
-info = json.load(open(SRC / "agents_example.json"))
-profit = json.load(open(SRC / "profit_history_example.json"))
+frame0 = json.loads((SRC / "frame_example.json").read_text())
+hist = json.loads((SRC / "history_example.json").read_text())
+info = json.loads((SRC / "agents_example.json").read_text())
+profit = json.loads((SRC / "profit_history_example.json").read_text())
 names = list(frame0["agents"])
 assets = list(frame0["assets"])
 T0, REAL0 = frame0["t"], frame0["real_t"]

@@ -2,18 +2,23 @@
 
 ## The project
 
-A simulated exchange where AI agents compete (rule based, reinforcement learning, LLM), plus a live-style site to watch them. Read README.md for the question, the plan and the state of each phase. The site is in `site/static/` and already works on example data. Everything else in `src/` is built phase by phase.
+"Edge: Co-located vs Delayed Trader". It studies whether a slower individual trader can keep an edge against faster agents. Three parts: a simulated exchange with agents (`src/`), studies of a fast and a slow strategy on real prices, and a site that shows both (`site/static/`, fed by `tools/live_server.py`). Read README.md for the question, the answer so far, the plan and the log.
+
+The site and four services run on the owner's server (site, live-server, strategy-live, paper-funding, record-book). The slow strategy has its own private repository; only its results are shown here.
 
 ## How we work
 
-The owner is learning by building. Phase 1 (the matching engine) is written by him, with help.
+The owner started by writing the code himself (the matching engine and the first agents), to learn. Since the end of December 2026 he usually asks Claude to write it. Ask if it is not clear who writes a piece.
 
-- Do not write function bodies for him. Explain the step in a few lines, with a small example on paper if useful.
-- Give a skeleton (names, arguments, docstrings) and the tests for the step first. He writes the bodies and runs `uv run pytest` until the tests pass.
-- When he shows code, review it: what is right, what can break and why. Do not rewrite it. If he is stuck, give a hint, not the solution.
-- Move to the next step only when he understands the current one.
+- When Claude writes code, show him all of the code added, not a summary, before any commit.
+- Commit, push and update the server only when he says so. Name the steps when asking: commit, push, pull on the server, and any restart.
+- Restarting a service on the server needs his yes each time. Anything that runs for long goes to the server, not to his laptop.
+- When he writes the code: give a skeleton in the chat (not in the files) and the tests, review what he writes, and do not rewrite it.
+- Write all the tests. Run `uv run pytest` and `uv run ruff check .` before showing a change.
+- Never show him a picture with invented data without saying so on it.
+- The site: few things on each screen, one typeface, and new content goes in a screen or a tab, not in one more section.
+- Results: gain a year in percent, worst drop and Sharpe, in a few rows. Say what is proven and what is not.
 - Prefer small edits to existing text and code over rewrites.
-- Commit and push only when he asks.
 
 ## Language and style
 
@@ -26,7 +31,9 @@ The owner is learning by building. Phase 1 (the matching engine) is written by h
 ```
 uv sync
 uv run pytest
-uv run ruff check src tests
+uv run ruff check .
+uv run --with playwright pytest tests/test_site.py   # the site in Chrome
+uv run python tools/live_server.py                # the two markets, for the site
 cd site/static && python3 -m http.server 8000
 ```
 

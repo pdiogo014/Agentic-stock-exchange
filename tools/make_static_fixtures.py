@@ -1,5 +1,9 @@
 """Generates the example frame, history, agents and profit curves used by the site (fake data, not the simulator)."""
-import json, random, pathlib, math, bisect
+import bisect
+import json
+import math
+import pathlib
+import random
 
 random.seed(7)
 DAY = 86400000
@@ -34,14 +38,14 @@ def aggregate(rows, size):
 
 
 all_prices, candles = {}, {}
-for a in LAST:
+for a, last in LAST.items():
     times = list(range(0, T, STEP)) + [T]
     raw, p = [], 0.0
     for _ in times:
         raw.append(p); p += random.gauss(0, SD10[a])
-    shift = LAST[a] - raw[-1]
+    shift = last - raw[-1]
     prices = [snap(a, v + shift) for v in raw]
-    assert prices[-1] == LAST[a], (a, prices[-1])
+    assert prices[-1] == last, (a, prices[-1])
     all_prices[a] = [[t, v] for t, v in zip(times, prices)]
     vol = (lambda: random.randint(5, 60)) if a == "SIM" else (lambda: round(random.uniform(0.02, 0.4), 2))
     base = [[t, v, v, v, v, vol()] for t, v in all_prices[a]]  # 10 s points as one-point bars
@@ -52,7 +56,7 @@ for a in LAST:
     for iv, rows in bars.items():
         rows = rows[-LIMITS[iv]:] if LIMITS[iv] else rows
         candles[a][iv] = [[t, o, h, l, c, round(v, 2)] for t, o, h, l, c, v in rows]
-    assert candles[a]["1m"][-1][4] == LAST[a] and candles[a]["1d"][-1][4] == LAST[a]
+    assert candles[a]["1m"][-1][4] == last and candles[a]["1d"][-1][4] == last
 _times = {a: [t for t, _ in v] for a, v in all_prices.items()}
 
 
@@ -85,30 +89,30 @@ mid = {a: (v["best_bid"] + v["best_ask"]) / 2 for a, v in assets.items()}
 
 # ---------- agents ----------
 spec = {
-    "momentum": dict(
-        label="Momentum follower", kind="rules", style="momentum", n=7, btc_start=T - 9 * DAY, edge=1.0, p_sim=0.6, hold=(10, 40),
-        qty={"SIM": [20, 30, 40], "BTCUSDT": [0.05, 0.1, 0.2]},
-        pos={"SIM": ("long", 40, 99.60), "BTCUSDT": None},
-        description="Buys when the price has been rising and sells short when it has been falling, betting that the move continues.",
-        looks_for="A price change over the last seconds that is large compared with recent volatility. It exits when the move fades, when a stop loss is hit, or after a time limit."),
-    "mean_reversion": dict(
-        label="Mean reversion", kind="rules", style="reversion", n=6, btc_start=T - 5 * DAY, edge=-0.2, p_sim=0.55, hold=(10, 50),
-        qty={"SIM": [15, 20, 30], "BTCUSDT": [0.05, 0.1]},
-        pos={"SIM": ("short", 30, 100.40), "BTCUSDT": ("long", 0.05, 97180.0)},
-        description="Buys after a sharp drop and sells short after a sharp rise, betting that the price returns to its recent average.",
-        looks_for="A price far from its moving average, about one and a half standard deviations. It exits when the price comes back near the average or when a stop loss is hit."),
-    "market_maker": dict(
-        label="Market maker", kind="rules", style="random", n=41, btc_start=T - 9 * DAY, edge=0.6, p_sim=0.65, hold=(3, 15),
-        qty={"SIM": [3, 5, 8, 12], "BTCUSDT": [0.01, 0.02]},
-        pos={"SIM": ("long", 12, 100.02), "BTCUSDT": ("short", 0.02, 97252.0)},
-        description="Keeps buy and sell orders on both sides of the book and earns the spread, trying to stay close to zero inventory.",
-        looks_for="Fills on both sides. It moves its quotes against its inventory and widens them when volatility rises."),
-    "noise_1": dict(
-        label="Random trader", kind="noise", style="random", n=19, btc_start=T - 9 * DAY, edge=-0.5, p_sim=0.5, hold=(5, 60),
-        qty={"SIM": [5, 10, 20], "BTCUSDT": [0.01, 0.02, 0.05]},
-        pos={"SIM": None, "BTCUSDT": None},
-        description="Trades at random. It is the baseline: an agent that cannot beat it has no edge.",
-        looks_for="Nothing. Entries and exits are random."),
+    "momentum": {
+        "label": "Momentum follower", "kind": "rules", "style": "momentum", "n": 7, "btc_start": T - 9 * DAY, "edge": 1.0, "p_sim": 0.6, "hold": (10, 40),
+        "qty": {"SIM": [20, 30, 40], "BTCUSDT": [0.05, 0.1, 0.2]},
+        "pos": {"SIM": ("long", 40, 99.60), "BTCUSDT": None},
+        "description": "Buys when the price has been rising and sells short when it has been falling, betting that the move continues.",
+        "looks_for": "A price change over the last seconds that is large compared with recent volatility. It exits when the move fades, when a stop loss is hit, or after a time limit."},
+    "mean_reversion": {
+        "label": "Mean reversion", "kind": "rules", "style": "reversion", "n": 6, "btc_start": T - 5 * DAY, "edge": -0.2, "p_sim": 0.55, "hold": (10, 50),
+        "qty": {"SIM": [15, 20, 30], "BTCUSDT": [0.05, 0.1]},
+        "pos": {"SIM": ("short", 30, 100.40), "BTCUSDT": ("long", 0.05, 97180.0)},
+        "description": "Buys after a sharp drop and sells short after a sharp rise, betting that the price returns to its recent average.",
+        "looks_for": "A price far from its moving average, about one and a half standard deviations. It exits when the price comes back near the average or when a stop loss is hit."},
+    "market_maker": {
+        "label": "Market maker", "kind": "rules", "style": "random", "n": 41, "btc_start": T - 9 * DAY, "edge": 0.6, "p_sim": 0.65, "hold": (3, 15),
+        "qty": {"SIM": [3, 5, 8, 12], "BTCUSDT": [0.01, 0.02]},
+        "pos": {"SIM": ("long", 12, 100.02), "BTCUSDT": ("short", 0.02, 97252.0)},
+        "description": "Keeps buy and sell orders on both sides of the book and earns the spread, trying to stay close to zero inventory.",
+        "looks_for": "Fills on both sides. It moves its quotes against its inventory and widens them when volatility rises."},
+    "noise_1": {
+        "label": "Random trader", "kind": "noise", "style": "random", "n": 19, "btc_start": T - 9 * DAY, "edge": -0.5, "p_sim": 0.5, "hold": (5, 60),
+        "qty": {"SIM": [5, 10, 20], "BTCUSDT": [0.01, 0.02, 0.05]},
+        "pos": {"SIM": None, "BTCUSDT": None},
+        "description": "Trades at random. It is the baseline: an agent that cannot beat it has no edge.",
+        "looks_for": "Nothing. Entries and exits are random."},
 }
 
 
@@ -279,10 +283,10 @@ for _t in recent:
 for d in (pathlib.Path(__file__).resolve().parent.parent / "site" / "static" / "fixtures",):
     p = pathlib.Path(d)
     p.mkdir(parents=True, exist_ok=True)
-    json.dump(frame, open(p / "frame_example.json", "w"), indent=2)
-    json.dump({"candles": candles, "recent_trades": recent}, open(p / "history_example.json", "w"))
-    json.dump(info, open(p / "agents_example.json", "w"), indent=1)
-    json.dump(profit_history, open(p / "profit_history_example.json", "w"), separators=(",", ":"))
+    (p / "frame_example.json").write_text(json.dumps(frame, indent=2))
+    (p / "history_example.json").write_text(json.dumps({"candles": candles, "recent_trades": recent}))
+    (p / "agents_example.json").write_text(json.dumps(info, indent=1))
+    (p / "profit_history_example.json").write_text(json.dumps(profit_history, separators=(",", ":")))
 
 print("ok")
 for n, ag in sorted(agents.items(), key=lambda kv: -kv[1]["profit"]):
@@ -303,8 +307,8 @@ def _add_opening_fills(fixtures):
     tick = {"SIM": 0.05, "BTCUSDT": 0.1}
     nd = {"SIM": 2, "BTCUSDT": 1}
     qd = {"SIM": 0, "BTCUSDT": 2}
-    fr = json.load(open(fixtures / "frame_example.json"))
-    hi = json.load(open(fixtures / "history_example.json"))
+    fr = json.loads((fixtures / "frame_example.json").read_text())
+    hi = json.loads((fixtures / "history_example.json").read_text())
     t0 = fr["t"]
     trades = hi["recent_trades"] + fr["trades"]
     used = {t["t"] for t in trades}
@@ -328,7 +332,7 @@ def _add_opening_fills(fixtures):
             added.append({"t": tt, "asset": asset, "price": price, "qty": gap, "side": side,
                           "buyer": agent if side == "buy" else None, "seller": agent if side == "sell" else None, "status": "open"})
     hi["recent_trades"] = sorted(hi["recent_trades"] + added, key=lambda t: t["t"])
-    json.dump(hi, open(fixtures / "history_example.json", "w"))
+    (fixtures / "history_example.json").write_text(json.dumps(hi))
 
 
 for _d in (pathlib.Path(__file__).resolve().parent.parent / "site" / "static" / "fixtures",):

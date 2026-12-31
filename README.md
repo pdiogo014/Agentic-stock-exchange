@@ -1,14 +1,20 @@
-# Bolsa de agentes
+# Edge: Co-located vs Delayed Trader
 
-A simulated exchange where AI agents compete. Rule based agents, a reinforcement learning agent and an LLM agent trade against each other in the same order book. The project studies whether a slower individual trader can still make money when some of the others are much faster.
+The project studies whether a slower individual trader can still make money when some of the others are much faster. It was called "Bolsa de agentes" until December 2026, and the Python package still has that name.
 
-The site in `site/` is the way to watch it: two markets (a simulated asset, SIM, and real BTCUSDT with paper trading), candlestick charts, order book, leaderboard, per agent statistics and a replay mode.
+It has three parts:
+
+- **A simulated exchange** (`src/`), where rule based agents trade against each other and against a crowd in the same order book, each with its own delay.
+- **Studies on real prices**: a fast strategy that lives for one minute and a slow one that holds for weeks, tested on past Binance prices and followed on new ones, with no real orders.
+- **The site** (`site/`), which shows both: two live markets (a simulated asset, SIM, and real BTCUSDT with paper trading) and a Strategies page with the results and the findings.
 
 ## Question
 
 Can an individual trader keep an edge when competing with faster agents, and under which conditions is it lost?
 
 The fast agents stand for a quant firm with servers next to the exchange: they see the market and reach the order book sooner. The individual trader is slower, and may use several strategies, each holding its positions for a different length of time. Finding that no edge survives is also a valid answer. Each agent can be given its own delays (see "Delays"), and an experiment compares the same strategy with and without them (see "Experiments").
+
+**The answer so far** (31 December 2026; the Findings screen of the site has the numbers). A slower trader can keep an edge if the edge does not depend on arriving first. The fast strategy lost almost all its gain in 2026 with the delay of our server, about a quarter of a second, and the slow one barely notices an hour. What is not shown yet: that the edge of the slow one is real, which only new prices can show, and that the loss of the fast one comes from the delay itself (a test with random entries is the next step). All of it comes from real prices. In the simulated market no strategy has made money alone yet, so no experiment there has given a conclusion.
 
 The metrics are fixed before looking at any result, so the conclusion cannot be picked afterwards: profit (absolute and in percent of starting capital), volatility, Sharpe ratio, Sortino ratio and maximum drawdown, plus win rate and trade counts. Formulas are in the project plan.
 
@@ -23,20 +29,23 @@ Work goes in phases. Each one ends with something that runs and a test that says
 | 2 | Market and noise agents | done |
 | 3 | Rule based agents (momentum, mean reversion, market maker) | done |
 | 4 | Reinforcement learning agent (PPO) | not started |
-| 5 | Systematic evaluation, then real BTCUSDT data | not started |
+| 5 | Systematic evaluation, then real BTCUSDT data | partly done: real BTCUSDT feed, paper trading, backtest, delays, the experiment runner and the studies on real prices. No experiment in the simulated market has been run for a conclusion |
 | 6 | LLM agents | not started |
+
+Phases 4 and 6 were planned for the first question of the project, "which kinds of agent make money". Whether they stay is not decided.
 
 One asset until phase 5. The site grows a little with each phase.
 
 ## Done so far
 
 - Project layout and Python environment (uv, Python 3.11 or newer), with tests running.
-- The site in `site/static/`: two markets (simulated SIM and real BTCUSDT), candlestick charts with agent trade arrows (one per candle, by what our agents bought less what they sold), order book, leaderboard, per agent statistics and risk, recent trades, and a replay mode at 5 frames per second.
+- The site in `site/static/`: two markets (simulated SIM and real BTCUSDT), candlestick charts with agent trade arrows (one per candle, by what our agents bought less what they sold), order book, leaderboard, per agent statistics and risk, and recent trades. Both markets come live over a websocket from `tools/live_server.py`.
 - The site looks like a trading terminal: two pages (Markets and Strategies), each split into screens with few panels. Every screen has a short code that can be typed at the top (`GP`, `AG`, `TRD`, `LAT`...); `HELP` lists them all.
 - A Strategies page on the site: what we know so far about the question of the project, on real prices, with a slow strategy and a fast one side by side. Its page is in `site/static/research/`, and the parts that only the slow one has are in `site/static/strategy/`. Its Findings screen (`findings.js`) says what each strategy is, what we expect to see, what we tested and what we concluded. The page only shows results: there is no account and no order.
   - The slow one is a trend and flag strategy tested on past Binance prices, with its open positions, its stop limits and every trade. On the server a separate program (not in this repository) recalculates it after every 4 hour candle and writes `live.json` and `prices.json`; without them the page shows `strategy.json`, the last monthly result.
   - The fast one, and what delays and rivals cost, come from `results.json`, which `tools/research_page.py` writes; no number in the charts is typed by hand. The fast one goes on in paper trading: `tools/paper_funding.py` runs on the server, watches every funding payment of 1 percent or more on Binance futures and writes what it would have made, with the delay that machine really has. It uses public prices only and sends no orders.
-- Example data for the site: a recorded 10 minute replay made by a script. It is fake data in the shape the real engine will have to produce. Nothing in it comes from a real engine yet.
+- Every trade of our agents is kept on the server, one file per market and day in `data/ours/` (`src/feed/trade_log.py`). The pages only get the last 500 trades and the last 200 round trips of each agent.
+- Example data in `site/static/fixtures/`, made by `tools/make_static_fixtures.py` and `tools/make_replay.py`. The site used it before it had a live server. It only reads `experiment_example.json` now.
 - The matching engine in `src/exchange/` (phase 1), with 125 tests:
   - `Order` and `OrderBook`: limit and market orders, price then time priority, trades at the resting order's price, cancel by order id. Market orders never rest: what is left is dropped.
   - `Accounts`: cash and position per agent, changed by each trade.
@@ -209,12 +218,13 @@ src/agents/      noise, rules, RL, LLM
 src/envs/        Gymnasium environment
 src/analysis/    metrics, bootstrap, plots
 src/experiment/  experiments: settings, runs, statistics, result files
-tests/           tests for the engine and the agents
+src/feed/        the real market: Binance feed, recorded books, trades, the log of our agents' trades
+tests/           tests for all of the above, and the site in a real browser (test_site.py)
 experiments/     one config file per experiment
 results/         simulation logs and final tables
 docs/            report
 site/static/     the front end (plain HTML, CSS and JavaScript, no build step)
-tools/           scripts that generate the example data for the site
+tools/           the scripts: live server, recorders, backtest, experiments, the data of the Strategies page
 ```
 
 ## Run it
@@ -224,21 +234,23 @@ Python 3.11 or newer and [uv](https://docs.astral.sh/uv/).
 ```
 uv sync            # environment with the base libraries and the dev tools
 uv run pytest      # tests
+uv run ruff check . # style
 ```
+
+GitHub runs both on every push (`.github/workflows/tests.yml`). `tests/test_site.py` opens the site in Chrome and needs the playwright library: `uv run --with playwright pytest`. Without it those tests are skipped.
 
 Extra libraries are installed only when a phase needs them: `uv sync --extra rl` (stable-baselines3, torch) and `uv sync --extra llm` (anthropic).
 
-To see the site, serve the folder and open it in a browser:
+To see the site, start the live server, serve the folder and open it in a browser:
 
 ```
+uv run python tools/live_server.py     # both markets, on ws://localhost:8765
 cd site/static
 python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
-Add `?paused` to the address to start the replay paused.
-
-The example data can be regenerated with `python3 tools/make_static_fixtures.py` followed by `python3 tools/make_replay.py`.
+A new simulated market first runs 7 days of past, which takes a while; `--warm-up-days 0.01` starts it at once. Without the live server the Markets page stays empty and the Strategies page still works.
 
 ## Open points
 
@@ -267,3 +279,8 @@ Updated as the project moves.
 - 2026-12-25: delays to see the market and to send orders, for each agent. Each agent now has its own random generator, so a seed no longer gives the same run as before this date.
 - 2026-12-25: experiments. One file describes each one, `tools/experiment.py` runs it on many seeds and saves means with their intervals. The backtest and the paper trading now save the same format. No experiment has been run for a conclusion yet.
 - 2026-12-25: `sim-v2`. The same market with other numbers, so the price no longer keeps moving after news. 34 of 43 measures are within the range of BTCUSDT, against 27 on the same seeds.
+- 2026-12-25: a search for patterns in real BTCUSDT, from seconds to a day, and for fast strategies on Binance futures. One was confirmed on prices: the jump after a funding payment of 1 percent or more.
+- 2026-12-26: the Strategies page: the fast strategy (the jump after funding, with a stop of 5 percent) and the slow one (trend and flag) side by side, on real prices, with delays and rivals. The fast one counted since 2021. On the contracts of OKX open to Europe it loses money.
+- 2026-12-27: paper trading of the fast strategy on new prices, at four delays, recorded from this day.
+- 2026-12-31: the site looks like a trading terminal, with screens and a command line, and has a Findings screen. Arrows on the chart by candle and agent. The project is now called "Edge: Co-located vs Delayed Trader".
+- 2026-12-31: every trade of our agents is kept in daily files. GitHub runs the style check and the tests on every push, and a new test opens every screen of the site in a browser.
