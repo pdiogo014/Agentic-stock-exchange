@@ -28,11 +28,7 @@ Work goes in phases. Each one ends with something that runs and a test that says
 | 1 | Matching engine: order book, accounts, tests | done |
 | 2 | Market and noise agents | done |
 | 3 | Rule based agents (momentum, mean reversion, market maker) | done |
-| 4 | Reinforcement learning agent (PPO) | not started |
 | 5 | Systematic evaluation, then real BTCUSDT data | partly done: real BTCUSDT feed, paper trading, backtest, delays, the experiment runner and the studies on real prices. No experiment in the simulated market has been run for a conclusion |
-| 6 | LLM agents | not started |
-
-Phases 4 and 6 were planned for the first question of the project, "which kinds of agent make money". Whether they stay is not decided.
 
 One asset until phase 5. The site grows a little with each phase.
 
@@ -256,7 +252,7 @@ A new simulated market first runs 7 days of past, which takes a while; `--warm-u
 
 Things to keep in mind, not decided yet.
 
-- **Self trades.** The engine lets an agent trade against its own resting order. It nets to zero on the account but adds fake volume and can move the last price, which is also the price used for the maintenance margin. Left open for now: the agents are not trained yet and well made agents should not do it. Revisit before the PPO and LLM phases, since a learning agent may find it and exploit it. The fix would be to cancel the agent's own resting order when a new order is about to match it, plus a per agent counter that tests can require to be zero.
+- **Self trades.** The engine lets an agent trade against its own resting order. It nets to zero on the account but adds fake volume and can move the last price, which is also the price used for the maintenance margin. Left open for now: our agents follow fixed rules and well made agents should not do it. The fix would be to cancel the agent's own resting order when a new order is about to match it, plus a per agent counter that tests can require to be zero.
 - **Reference price.** The maintenance margin uses the last trade price, so one small trade can trigger liquidations. Real exchanges use a mark price that is harder to move. Revisit with self trades, and in phase 5 with real BTCUSDT data.
 - **Losses after a liquidation.** When a forced buy in costs more than the agent has, its cash goes negative and stays so. Real exchanges cover this with an insurance fund. Decide in phase 5 whether results should treat it as a loss capped at the starting capital.
 - **Borrow fee.** Short positions pay nothing for now. Add a fee per time step once the clock of phase 2 exists.
@@ -284,3 +280,4 @@ Updated as the project moves.
 - 2026-12-27: paper trading of the fast strategy on new prices, at four delays, recorded from this day.
 - 2026-12-31: the site looks like a trading terminal, with screens and a command line, and has a Findings screen. Arrows on the chart by candle and agent. The project is now called "Edge: Co-located vs Delayed Trader".
 - 2026-12-31: every trade of our agents is kept in daily files. GitHub runs the style check and the tests on every push, and a new test opens every screen of the site in a browser.
+- 2027-01-01: the PPO and LLM phases are removed from the plan. They belonged to the first question of the project. Neither was started.
