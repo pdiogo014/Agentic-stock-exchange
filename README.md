@@ -235,8 +235,6 @@ uv run ruff check . # style
 
 GitHub runs both on every push (`.github/workflows/tests.yml`). `tests/test_site.py` opens the site in Chrome and needs the playwright library: `uv run --with playwright pytest`. Without it those tests are skipped.
 
-Extra libraries are installed only when a phase needs them: `uv sync --extra rl` (stable-baselines3, torch) and `uv sync --extra llm` (anthropic).
-
 To see the site, start the live server, serve the folder and open it in a browser:
 
 ```

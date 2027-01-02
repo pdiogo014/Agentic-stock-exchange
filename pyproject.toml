@@ -13,11 +13,6 @@ dependencies = [
     "websockets>=17.4",
 ]
 
-[project.optional-dependencies]
-# installed when each phase needs them: uv sync --extra rl, uv sync --extra llm
-rl = ["stable-baselines3>=2.3", "torch>=2.2"]
-llm = ["anthropic>=0.40"]
-
 [dependency-groups]
 dev = ["pytest>=8", "hypothesis>=6", "ruff>=0.6"]
 
